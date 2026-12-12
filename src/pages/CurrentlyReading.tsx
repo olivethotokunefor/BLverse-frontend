@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Layout from '../components/Layout';
 import { listCurrentlyReading, type ReadingProgress } from '../api/readingProgress';
-import { API_ORIGIN } from '../api/client';
+import { resolveMediaUrl } from '../utils/media';
 import { Link } from 'react-router-dom';
 
 export default function CurrentlyReading() {
@@ -32,7 +32,7 @@ export default function CurrentlyReading() {
     return (items || []).map((p) => {
       const w: any = p.work;
       const title = w?.title || 'Untitled';
-      const cover = w?.coverImage ? `${API_ORIGIN}${w.coverImage}` : null;
+      const cover = w?.coverImage ? resolveMediaUrl(w.coverImage) : null;
       const author = w?.author?.profile?.fullName || w?.author?.username || 'Anonymous';
       const total = w?.chaptersTotal || w?.chaptersCount || 1;
       const chapter = p.lastChapterNumber || 1;

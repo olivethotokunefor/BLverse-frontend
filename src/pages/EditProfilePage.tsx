@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import type { FormEvent, KeyboardEventHandler } from 'react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -17,6 +17,72 @@ type ProfileForm = {
   favorite_dramas: string[];
   favorite_ships: string[];
 };
+
+function TagInput(props: {
+  label: string;
+  values: string[];
+  onChange: (vals: string[]) => void;
+  placeholder?: string;
+}) {
+  const { label, values, onChange, placeholder } = props;
+  const [inputVal, setInputVal] = useState('');
+
+  const commitValue = () => {
+    const v = inputVal.trim();
+    if (!v) return;
+    if (!values.includes(v)) onChange([...values, v]);
+    setInputVal('');
+  };
+
+  const onKeyDown: KeyboardEventHandler<HTMLInputElement> = (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      commitValue();
+    } else if (e.key === 'Backspace' && inputVal === '' && values.length > 0) {
+      // remove last chip on backspace when input is empty
+      onChange(values.slice(0, -1));
+    }
+  };
+
+  const removeAt = (index: number) => {
+    const next = values.slice();
+    next.splice(index, 1);
+    onChange(next);
+  };
+
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-gray-600 mb-1">{label}</label>
+      <div className="w-full rounded-xl border border-gray-200 px-2 py-2 text-sm focus-within:ring-2 focus-within:ring-purple-400 focus-within:border-transparent">
+        <div className="flex flex-wrap gap-2">
+          {values.map((v, i) => (
+            <span key={`${v}-${i}`} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">
+              {v}
+              <button
+                type="button"
+                aria-label={`Remove ${v}`}
+                onClick={() => removeAt(i)}
+                className="ml-1 text-purple-600 hover:text-purple-800"
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <input
+            type="text"
+            value={inputVal}
+            onChange={(e) => setInputVal(e.target.value)}
+            onKeyDown={onKeyDown}
+            onBlur={commitValue}
+            placeholder={placeholder || 'Type and press Enter'}
+            className="flex-1 min-w-[140px] border-0 outline-none focus:ring-0 px-2 py-1"
+          />
+        </div>
+      </div>
+      <p className="mt-1 text-[11px] text-gray-500">Press Enter or comma to add. Backspace removes last.</p>
+    </div>
+  );
+}
 
 export default function EditProfilePage() {
   const navigate = useNavigate();
@@ -210,40 +276,18 @@ export default function EditProfilePage() {
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Favorite BL dramas (comma separated)</label>
-              <input
-                type="text"
-                value={(profile.favorite_dramas || []).join(', ')}
-                onChange={(e) =>
-                  setProfile({
-                    ...profile,
-                    favorite_dramas: e.target.value
-                      .split(',')
-                      .map((t) => t.trim())
-                      .filter(Boolean),
-                  })
-                }
-                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Favorite ships (comma separated)</label>
-              <input
-                type="text"
-                value={(profile.favorite_ships || []).join(', ')}
-                onChange={(e) =>
-                  setProfile({
-                    ...profile,
-                    favorite_ships: e.target.value
-                      .split(',')
-                      .map((t) => t.trim())
-                      .filter(Boolean),
-                  })
-                }
-                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent"
-              />
-            </div>
+            <TagInput
+              label="Favorite BL dramas"
+              values={profile.favorite_dramas || []}
+              onChange={(vals) => setProfile({ ...profile, favorite_dramas: vals })}
+              placeholder="Type a title (spaces allowed)"
+            />
+            <TagInput
+              label="Favorite couples / ships"
+              values={profile.favorite_ships || []}
+              onChange={(vals) => setProfile({ ...profile, favorite_ships: vals })}
+              placeholder="Type a ship name (spaces allowed)"
+            />
           </div>
 
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pt-2">

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Layout from '../components/Layout';
 import { listWorks, type Work, fetchWorksFacets, type WorksFacets } from '../api/works';
 import { Link, useSearchParams } from 'react-router-dom';
-import { API_ORIGIN } from '../api/client';
+import { resolveMediaUrl } from '../utils/media';
 
 export default function WorksList() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -409,7 +409,7 @@ export default function WorksList() {
               >
                 <div className="relative h-56 bg-gradient-to-br from-fuchsia-200 to-violet-200">
                   {w.coverImage ? (
-                    <img src={`${API_ORIGIN}${w.coverImage}`} alt={w.title} className={`w-full h-full object-cover ${animated ? 'transition-transform duration-500 group-hover:scale-105' : ''}`} />
+                    <img src={resolveMediaUrl(w.coverImage)} alt={w.title} className={`w-full h-full object-cover ${animated ? 'transition-transform duration-500 group-hover:scale-105' : ''}`} />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-4xl font-bold text-white">{(w.title || 'W')[0]}</div>
                   )}

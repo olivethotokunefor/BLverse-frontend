@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './contexts/AuthContext';
+import type { ReactNode } from 'react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import DramaDetails from './pages/DramaDetails';
 import Landing from './pages/Landing';
@@ -24,14 +25,44 @@ import VerifyEmailPage from './pages/VerifyEmailPage';
 import CurrentlyReading from './pages/CurrentlyReading';
 import BLCalendar from './pages/BLCalendar';
 
+function LoadingSplash() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-purple-50 to-blue-50">
+      <div className="text-center space-y-4">
+        <div className="flex justify-center gap-4">
+          <div className="w-8 h-8 rounded-full bg-pink-500 animate-pulse" />
+          <div className="w-10 h-10 rounded-full bg-purple-600 animate-bounce" />
+          <div className="w-8 h-8 rounded-full bg-pink-500 animate-pulse" />
+        </div>
+        <div className="text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-pink-600 via-purple-600 to-blue-600 bg-clip-text text-transparent tracking-wide">
+          BLVerse
+        </div>
+        <div className="text-sm text-gray-600">Loading...</div>
+      </div>
+    </div>
+  );
+}
+
+function AuthGateLanding() {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingSplash />;
+  return user ? <Navigate to="/home" replace /> : <Landing />;
+}
+
+function PublicOnly({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return <LoadingSplash />;
+  return user ? <Navigate to="/home" replace /> : children;
+}
+
 function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
+          <Route path="/" element={<AuthGateLanding />} />
+          <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+          <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
 
           <Route

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { fetchUserById, type UserProfile } from '../api/users';
 import { getOrCreateConversation, fetchMessages, type ChatMessage } from '../api/messages';
-import { API_ORIGIN } from '../api/client';
+import { resolveMediaUrl } from '../utils/media';
 
 export default function ChatInfoPage() {
   const { chatId } = useParams<{ chatId: string }>();
@@ -85,12 +85,12 @@ export default function ChatInfoPage() {
             )}
             {media.map((m) => (
               m.type === 'image' && m.mediaUrl ? (
-                <a key={m.id} href={`${API_ORIGIN}${m.mediaUrl}`} target="_blank" rel="noreferrer" className="block">
-                  <img src={`${API_ORIGIN}${m.mediaUrl}`} alt="shared" className="w-full h-32 object-cover rounded-lg border" />
+                <a key={m.id} href={resolveMediaUrl(m.mediaUrl)} target="_blank" rel="noreferrer" className="block">
+                  <img src={resolveMediaUrl(m.mediaUrl)} alt="shared" className="w-full h-32 object-cover rounded-lg border" />
                 </a>
               ) : (
                 <div key={m.id} className="col-span-full sm:col-span-2 flex items-center gap-2 bg-gray-50 border rounded-lg p-2">
-                  <audio controls src={`${API_ORIGIN}${m.mediaUrl || ''}`} className="w-full" />
+                  <audio controls src={resolveMediaUrl(m.mediaUrl || '')} className="w-full" />
                 </div>
               )
             ))}

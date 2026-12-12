@@ -25,6 +25,9 @@ export async function updateCurrentUserProfile(payload: {
   bio?: string;
   location?: string;
   avatar?: string;
+  country?: string;
+  favoriteDramas?: string[] | string;
+  favoriteShips?: string[] | string;
 }) {
   return apiRequest<UserProfile>('/users/profile', {
     method: 'PUT',

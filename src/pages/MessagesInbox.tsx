@@ -3,17 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { MessageCircle, Clock, Circle } from 'lucide-react';
 import Layout from '../components/Layout';
-import { useAuth } from '../contexts/AuthContext';
-import { fetchConversations, fetchMessages, type Conversation } from '../api/messages';
+import { fetchConversations, type Conversation } from '../api/messages';
 
-type InboxConversation = Conversation;
+// The backend now returns real unreadCount via a single aggregation query.
+// We no longer fetch all messages per conversation to calculate unread counts.
 
 export default function MessagesInbox() {
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const [conversations, setConversations] = useState<InboxConversation[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
-  const [unreadByConv, setUnreadByConv] = useState<Record<string, number>>({});
 
   useEffect(() => {
     let mounted = true;
@@ -22,21 +20,7 @@ export default function MessagesInbox() {
         const data = await fetchConversations();
         if (!mounted) return;
         setConversations(data);
-        try {
-          const slice = data.slice(0, 30);
-          const results = await Promise.all(
-            slice.map(async (c) => {
-              const msgs = await fetchMessages(c.id, 50);
-              const unread = msgs.reduce((n, m) => n + ((user && m.sender !== user._id && (!m.readBy || !m.readBy.includes(user._id))) ? 1 : 0), 0);
-              return { id: c.id, unread };
-            })
-          );
-          if (!mounted) return;
-          const map: Record<string, number> = {};
-          for (const r of results) map[r.id] = r.unread;
-          setUnreadByConv(map);
-        } catch {}
-      } catch (e) {
+      } catch {
         if (!mounted) return;
         setConversations([]);
       } finally {
@@ -44,9 +28,17 @@ export default function MessagesInbox() {
       }
     })();
     return () => { mounted = false; };
-  }, [user]);
+  }, []);
 
-  const formatTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const formatTime = (iso: string) => {
+    const date = new Date(iso);
+    const now = new Date();
+    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays === 0) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return date.toLocaleDateString([], { weekday: 'short' });
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  };
 
   if (loading) {
     return (
@@ -86,39 +78,46 @@ export default function MessagesInbox() {
             </div>
           ) : (
             <ul className="divide-y divide-gray-100">
-              {conversations.map((conv) => (
-                <li
-                  key={conv.id}
-                  className="hover:bg-gradient-to-r hover:from-purple-50 hover:to-pink-50 transition-colors cursor-pointer"
-                  onClick={() => conv.otherUser?._id && navigate(`/messages/${conv.otherUser._id}`)}
-                >
-                  <div className="flex items-center gap-4 px-5 py-4">
-                    <div className="relative">
-                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-sm font-semibold shadow-md">
-                        {(conv.otherUser?.profile?.fullName || conv.otherUser?.username || 'U')[0]?.toUpperCase()}
+              {conversations.map((conv) => {
+                const unread = conv.unreadCount || 0;
+                return (
+                  <li
+                    key={conv.id}
+                    className="hover:bg-gradient-to-r hover:from-purple-50 hover:to-pink-50 transition-colors cursor-pointer"
+                    onClick={() => conv.otherUser?._id && navigate(`/messages/${conv.otherUser._id}`)}
+                  >
+                    <div className="flex items-center gap-4 px-5 py-4">
+                      <div className="relative">
+                        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-sm font-semibold shadow-md">
+                          {(conv.otherUser?.profile?.fullName || conv.otherUser?.username || 'U')[0]?.toUpperCase()}
+                        </div>
+                        {unread > 0 && (
+                          <Circle className="w-3 h-3 text-emerald-400 absolute -top-1 -right-1 fill-emerald-400" />
+                        )}
                       </div>
-                      {((unreadByConv[conv.id] ?? conv.unreadCount) || 0) > 0 && (
-                        <Circle className="w-3 h-3 text-emerald-400 absolute -top-1 -right-1 fill-emerald-400" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className={`font-semibold truncate ${unread > 0 ? 'text-gray-900' : 'text-gray-700'}`}>
+                            {conv.otherUser?.profile?.fullName || conv.otherUser?.username || 'Unknown'}
+                          </p>
+                          <span className="flex items-center gap-1 text-[11px] text-gray-400 shrink-0">
+                            <Clock size={12} />
+                            {formatTime(conv.lastMessageAt)}
+                          </span>
+                        </div>
+                        <p className={`text-xs mt-0.5 truncate ${unread > 0 ? 'text-gray-800 font-medium' : 'text-gray-500'}`}>
+                          {conv.lastMessage || 'No messages yet'}
+                        </p>
+                      </div>
+                      {unread > 0 && (
+                        <span className="text-[11px] bg-purple-500 text-white px-2 py-0.5 rounded-full font-semibold shrink-0">
+                          {unread}
+                        </span>
                       )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-semibold text-gray-900 truncate">{conv.otherUser?.profile?.fullName || conv.otherUser?.username || 'Unknown'}</p>
-                        <span className="flex items-center gap-1 text-[11px] text-gray-400">
-                          <Clock size={12} />
-                          {formatTime(conv.lastMessageAt)}
-                        </span>
-                      </div>
-                      <p className="text-xs text-gray-600 mt-0.5 truncate">{conv.lastMessage}</p>
-                    </div>
-                    {((unreadByConv[conv.id] ?? conv.unreadCount) || 0) > 0 && (
-                      <span className="text-[11px] bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-medium">
-                        {unreadByConv[conv.id] ?? conv.unreadCount}
-                      </span>
-                    )}
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

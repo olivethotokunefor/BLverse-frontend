@@ -148,6 +148,12 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
       } catch {}
     }
     setNotifOpen(false);
+    // Prefer strong deep link to a single community post when available
+    if (n.entityType === 'community_post' && n.entityId) {
+      navigate(`/community?post=${encodeURIComponent(n.entityId)}`);
+      return;
+    }
+    // Fallback to provided URL
     if (n.url) navigate(n.url);
   };
 

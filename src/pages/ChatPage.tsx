@@ -1,8 +1,8 @@
 import type { FormEvent } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Smile, Send, Paperclip, Mic, StopCircle, CheckCheck, Search } from 'lucide-react';
+import { ArrowLeft, Send, Paperclip, Mic, StopCircle, Search, Download, Play, Pause } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchUserById, type UserProfile } from '../api/users';
@@ -49,6 +49,85 @@ export default function ChatPage() {
   const recordingStartedAtRef = useRef<number | null>(null);
   type LinkPreview = { url: string; title: string; description: string; image: string; siteName: string; domain: string; author?: string; thumbnail?: string };
   const [linkPreviews, setLinkPreviews] = useState<Record<string, LinkPreview[]>>({});
+
+  // Resolve media URL: if absolute, use as-is; else prefix API_ORIGIN
+  const resolveMediaUrl = (u?: string) => {
+    if (!u) return '';
+    return /^https?:\/\//i.test(u) ? u : `${API_ORIGIN}${u}`;
+  };
+
+  // Last outgoing message that has been seen by the other user (for the "Seen" label)
+  const lastSeenId = useMemo(() => {
+    const mine = messages.filter(
+      (m) => m.sender === user?._id && (m.readBy || []).includes(chatId || '')
+    );
+    return mine.length ? mine[mine.length - 1].id : null;
+  }, [messages, user, chatId]);
+
+  // Compute a download-friendly URL: our API uses ?download=1; Cloudinary uses fl_attachment
+  const mediaDownloadUrl = (u?: string) => {
+    const url = resolveMediaUrl(u);
+    if (!url) return '';
+    try {
+      const parsed = new URL(url);
+      if (/res\.cloudinary\.com/i.test(parsed.hostname)) {
+        // Add fl_attachment if not present
+        if (!parsed.searchParams.has('fl_attachment')) {
+          parsed.searchParams.set('fl_attachment', '1');
+        }
+        return parsed.toString();
+      }
+    } catch {}
+    // Default to our server download param
+    return `${url}?download=1`;
+  };
+
+  // WhatsApp-style voice note UI
+  const VoiceNote = ({ src, isMine }: { src: string; isMine: boolean }) => {
+    const aRef = useRef<HTMLAudioElement | null>(null);
+    const [playing, setPlaying] = useState(false);
+    const [cur, setCur] = useState(0);
+    const [dur, setDur] = useState(0);
+    useEffect(() => {
+      const a = aRef.current; if (!a) return;
+      const onTime = () => setCur(a.currentTime || 0);
+      const onMeta = () => setDur(a.duration || 0);
+      const onEnd = () => setPlaying(false);
+      a.addEventListener('timeupdate', onTime);
+      a.addEventListener('loadedmetadata', onMeta);
+      a.addEventListener('ended', onEnd);
+      return () => {
+        a.removeEventListener('timeupdate', onTime);
+        a.removeEventListener('loadedmetadata', onMeta);
+        a.removeEventListener('ended', onEnd);
+      };
+    }, []);
+    const toggle = () => {
+      const a = aRef.current; if (!a) return;
+      if (a.paused) { a.play().then(() => setPlaying(true)).catch(() => {}); }
+      else { a.pause(); setPlaying(false); }
+    };
+    const seek = (v: number) => {
+      const a = aRef.current; if (!a) return;
+      a.currentTime = Math.min(Math.max(0, v), dur || 0);
+    };
+    const fmt = (s: number) => {
+      const m = Math.floor(s / 60); const ss = Math.floor(s % 60);
+      return `${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+    };
+
+  return (
+      <div className={`flex items-center gap-3 px-2 py-1.5 rounded-full max-w-full overflow-hidden ${isMine ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-800'}`}>
+        <button type="button" onClick={toggle} className={`w-8 h-8 rounded-full flex items-center justify-center ${isMine ? 'bg-white/20 hover:bg-white/30' : 'bg-white hover:bg-gray-50'} shadow`}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
+        <input type="range" min={0} max={dur || 0} step={0.1} value={Math.min(cur, dur || 0)} onChange={(e) => seek(parseFloat(e.target.value))} className="flex-1 min-w-0 accent-purple-500" />
+        <span className="text-[11px] tabular-nums opacity-80 shrink-0">{fmt(cur)} / {fmt(dur || 0)}</span>
+        <a href={`${src}?download=1`} target="_blank" rel="noopener noreferrer" title="Download voice note" className={`shrink-0 p-1.5 rounded-full ${isMine ? 'bg-white/20 hover:bg-white/30' : 'bg-white hover:bg-gray-50'} shadow`}>
+          <Download size={14} />
+        </a>
+        <audio ref={aRef} src={src} preload="metadata" className="hidden" />
+      </div>
+    );
+  };
 
   useEffect(() => {
     if (!forwardOpen) return;
@@ -171,7 +250,7 @@ export default function ChatPage() {
               if (resp.ok) {
                 const p = await resp.json();
                 const author = p?.user?.profile?.fullName || p?.user?.username || '';
-                const thumb = p?.mediaUrl ? `${API_ORIGIN}${p.mediaUrl}` : (p?.user?.profile?.avatar ? `${API_ORIGIN}${p.user.profile.avatar}` : '');
+                const thumb = p?.mediaUrl ? resolveMediaUrl(p.mediaUrl) : (p?.user?.profile?.avatar ? resolveMediaUrl(p.user.profile.avatar) : '');
                 previews.push({ url, title: p.content?.slice(0, 80) || 'Community post', description: '', image: thumb, siteName: window.location.host, domain: window.location.host, author, thumbnail: thumb });
                 continue;
               }
@@ -205,6 +284,8 @@ export default function ChatPage() {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
+
+  // (camera capture removed per request)
 
   const renderTextWithLinks = (text: string) => {
     const rx = /(https?:\/\/[^\s]+|\/[\w\-#?=&%.\/]+)/g;
@@ -245,6 +326,21 @@ export default function ChatPage() {
     }
     if (last < text.length) out.push(text.slice(last));
     return <>{out}</>;
+  };
+
+  
+
+  const toggleHeartReaction = async (msg: ChatMessage) => {
+    try {
+      const mine = (msg.reactions || []).find((r) => r.user === user?._id);
+      if (mine && mine.emoji === '❤️') {
+        await unreactMessage(msg.id);
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, reactions: (m.reactions || []).filter((r) => r.user !== user?._id) } : m)));
+      } else {
+        await reactToMessage(msg.id, '❤️');
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, reactions: [...(m.reactions || []).filter((r) => r.user !== user?._id), { user: user!._id, emoji: '❤️' }] } : m)));
+      }
+    } catch {}
   };
 
   const toggleRecording = async () => {
@@ -420,6 +516,15 @@ export default function ChatPage() {
             <p className="text-sm font-semibold text-gray-900 truncate">{otherUser.profile?.fullName || otherUser.username}</p>
             <p className="text-[11px] text-gray-500 truncate">@{otherUser.username}</p>
           </button>
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              onClick={() => setSearchOpen((v) => !v)}
+              className="p-1.5 rounded-full hover:bg-white/70 transition-colors"
+              title="Search in chat"
+            >
+              <Search size={18} className="text-gray-700" />
+            </button>
+          </div>
           {isOtherTyping && (
             <div className="text-xs text-purple-600">typing…</div>
           )}
@@ -449,7 +554,7 @@ export default function ChatPage() {
                               if (forwardingMsg.type === 'text') {
                                 await apiSendText(to, forwardingMsg.content);
                               } else if (forwardingMsg.mediaUrl) {
-                                const res = await fetch(API_ORIGIN + forwardingMsg.mediaUrl);
+                                const res = await fetch(resolveMediaUrl(forwardingMsg.mediaUrl));
                                 const blob = await res.blob();
                                 await apiSendMedia(to, blob, forwardingMsg.mediaUrl.split('/').pop());
                               }
@@ -476,12 +581,53 @@ export default function ChatPage() {
         )}
         </div>
 
-        <div ref={listRef} onScroll={onScroll} className="flex-1 overflow-y-auto px-4 py-3 space-y-3 bg-gradient-to-b from-slate-50 via-white to-purple-50">
+        {searchOpen && (
+          <div className="px-4 py-2 border-b bg-white">
+            <div className="relative">
+              <input
+                value={searchQuery}
+                onChange={async (e) => {
+                  setSearchQuery(e.target.value);
+                  if (conversationId && e.target.value.trim()) {
+                    try { const res = await apiSearchMessages(conversationId, e.target.value.trim(), 20); setSearchResults(res); } catch { setSearchResults([]); }
+                  } else {
+                    setSearchResults([]);
+                  }
+                }}
+                placeholder="Search in chat"
+                className="w-full rounded border px-3 py-2 text-sm"
+              />
+              {searchResults.length > 0 && (
+                <div className="absolute z-10 mt-1 bg-white border rounded shadow max-h-60 overflow-auto w-full text-sm">
+                  {searchResults.map((m) => (
+                    <button key={m.id} onClick={() => { const el = document.getElementById(`msg-${m.id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setSearchOpen(false); }} className="block w-full text-left px-3 py-2 hover:bg-gray-100 truncate">
+                      {m.content || m.type}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div ref={listRef} onScroll={onScroll} className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 space-y-3 bg-gradient-to-b from-slate-50 via-white to-purple-50">
           {loadingOlder && (
             <div className="text-center text-xs text-gray-400">Loading earlier messages…</div>
           )}
-          {messages.map((msg) => {
+          {messages.map((msg, idx) => {
             const isMine = msg.sender === user?._id;
+            const prev = messages[idx - 1];
+            const next = messages[idx + 1];
+            const prevSame = prev && prev.sender === msg.sender;
+            const nextSame = next && next.sender === msg.sender;
+            const topRounded = prevSame ? '' : (isMine ? 'rounded-tr-2xl' : 'rounded-tl-2xl');
+            const bottomRounded = nextSame ? '' : (isMine ? 'rounded-br-sm' : 'rounded-bl-sm');
+            const bubbleRadius = `${topRounded} ${bottomRounded}`.trim();
+            const showDate = (() => {
+              const d0 = idx === 0 ? null : new Date(messages[idx - 1].createdAt).toDateString();
+              const d1 = new Date(msg.createdAt).toDateString();
+              return d0 !== d1;
+            })();
             return (
               <div
                 key={msg.id}
@@ -504,17 +650,28 @@ export default function ChatPage() {
                 }}
                 onPointerUp={() => { if (longPressTimer.current) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
                 onPointerCancel={() => { if (longPressTimer.current) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
+                onDoubleClick={() => toggleHeartReaction(msg)}
               >
+                {showDate && (
+                  <div className="w-full flex justify-center my-2">
+                    <span className="px-3 py-1 rounded-full text-[11px] bg-gray-100 text-gray-600">
+                      {new Date(msg.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                )}
                 <motion.div
                   drag="x"
                   dragConstraints={{ left: -10, right: 90 }}
+                  dragSnapToOrigin
+                  dragMomentum={false}
+                  dragElastic={0.12}
                   onDragEnd={(_, info) => {
                     if (info.offset.x > 60) setReplyTo(msg);
                   }}
-                  className={`max-w-[70%] rounded-2xl px-3 py-2 text-sm shadow-sm ${
+                  className={`max-w-[70%] rounded-2xl px-3 py-2 text-sm shadow-sm break-words ${
                     isMine
-                      ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-br-sm'
-                      : 'bg-white text-gray-800 border border-gray-100 rounded-bl-sm'
+                      ? `bg-gradient-to-r from-purple-500 to-pink-500 text-white ${bubbleRadius}`
+                      : `bg-white text-gray-800 border border-gray-100 ${bubbleRadius}`
                   }`}
                 >
                   {msg.replyTo && (
@@ -558,14 +715,25 @@ export default function ChatPage() {
                     </div>
                   )}
                   {msg.type === 'image' && msg.mediaUrl && (
-                    <img
-                      src={`${API_ORIGIN}${msg.mediaUrl}`}
-                      alt="image"
-                      className="rounded-lg max-w-full h-auto object-contain"
-                    />
+                    <div className="relative inline-block">
+                      <img
+                        src={resolveMediaUrl(msg.mediaUrl)}
+                        alt="image"
+                        className="rounded-lg max-w-full h-auto object-contain"
+                      />
+                      <a
+                        href={mediaDownloadUrl(msg.mediaUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`absolute top-1 right-1 p-1.5 rounded-full shadow ${isMine ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
+                        title="Download image"
+                      >
+                        <Download size={14} />
+                      </a>
+                    </div>
                   )}
                   {msg.type === 'audio' && msg.mediaUrl && (
-                    <audio controls src={`${API_ORIGIN}${msg.mediaUrl}`} className="w-56" />
+                    <VoiceNote src={resolveMediaUrl(msg.mediaUrl)} isMine={isMine} />
                   )}
                   {msg.reactions && msg.reactions.length > 0 && (
                     <div className={`mt-1 flex gap-1 flex-wrap ${isMine ? 'text-white/90' : 'text-gray-600'}`}>
@@ -576,10 +744,8 @@ export default function ChatPage() {
                   )}
                   <div className={`flex items-center gap-2 mt-1 text-[10px] ${isMine ? 'text-white/80' : 'text-gray-400'}`}>
                     <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    {isMine && (
-                      <span title={msg.readBy?.includes(chatId || '') ? 'Seen' : 'Sent'}>
-                        <CheckCheck size={12} className={msg.readBy?.includes(chatId || '') ? 'opacity-100' : 'opacity-60'} />
-                      </span>
+                    {isMine && msg.id === lastSeenId && (
+                      <span className="ml-2">Seen</span>
                     )}
                   </div>
                 </motion.div>
@@ -600,7 +766,7 @@ export default function ChatPage() {
             </div>
           )}
           <input ref={fileInputRef} type="file" accept="image/*,audio/*" hidden onChange={onFileChange} />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onPickFile}
@@ -608,20 +774,6 @@ export default function ChatPage() {
               title="Attach image or audio"
             >
               <Paperclip size={18} />
-            </button>
-            <button
-              type="button"
-              className="p-2 rounded-full hover:bg-pink-50 text-gray-500 hover:text-pink-600 transition-colors"
-            >
-              <Smile size={18} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchOpen((v) => !v)}
-              className="p-2 rounded-full hover:bg-gray-100 text-gray-500 hover:text-gray-700 transition-colors"
-              title="Search in chat"
-            >
-              <Search size={18} />
             </button>
             {isRecording && (
               <div className="flex items-center gap-2 px-2 py-1 bg-red-50 text-red-600 rounded-full text-xs">
@@ -633,32 +785,6 @@ export default function ChatPage() {
                 </span>
               </div>
             )}
-          {searchOpen && (
-            <div className="relative">
-              <input
-                value={searchQuery}
-                onChange={async (e) => {
-                  setSearchQuery(e.target.value);
-                  if (conversationId && e.target.value.trim()) {
-                    try { const res = await apiSearchMessages(conversationId, e.target.value.trim(), 20); setSearchResults(res); } catch { setSearchResults([]); }
-                  } else {
-                    setSearchResults([]);
-                  }
-                }}
-                placeholder="Search in chat"
-                className="w-48 rounded border px-2 py-1 text-xs"
-              />
-              {searchResults.length > 0 && (
-                <div className="absolute z-10 mt-1 bg-white border rounded shadow max-h-40 overflow-auto w-64 text-xs">
-                  {searchResults.map((m) => (
-                    <button key={m.id} onClick={() => { const el = document.getElementById(`msg-${m.id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setSearchOpen(false); }} className="block w-full text-left px-2 py-1 hover:bg-gray-100 truncate">
-                      {m.content || m.type}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
           <input
             type="text"
             value={input}
@@ -670,7 +796,7 @@ export default function ChatPage() {
               typingTimer.current = window.setTimeout(() => { void sendTyping(chatId!, false); }, 1200);
             }}
             placeholder="Send a message..."
-            className="flex-1 rounded-full border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+            className="flex-1 min-w-0 rounded-full border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent"
           />
           <button
             type="button"
@@ -696,6 +822,19 @@ export default function ChatPage() {
               <div className="px-3 py-2 border-b font-medium">Message options</div>
               <ul className="p-1">
                 <li><button className="w-full text-left px-2 py-1 hover:bg-gray-50" onClick={async () => { try { await navigator.clipboard.writeText(contextMsg.type === 'text' ? contextMsg.content : (contextMsg.mediaUrl ? (API_ORIGIN + contextMsg.mediaUrl) : '')); } catch {} finally { setContextOpen(false); } }}>Copy</button></li>
+                {contextMsg.mediaUrl && (
+                  <li>
+                    <a
+                      className="block w-full text-left px-2 py-1 hover:bg-gray-50"
+                      href={mediaDownloadUrl(contextMsg.mediaUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setContextOpen(false)}
+                    >
+                      Download
+                    </a>
+                  </li>
+                )}
                 <li className="px-2 py-1">
                   <div className="flex gap-2">
                     {reactionEmojis.map((e) => (

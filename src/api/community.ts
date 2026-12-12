@@ -18,6 +18,7 @@ export type CommunityPost = {
   createdAt: string;
   mediaUrl?: string;
   likedByMe?: boolean;
+  commentsCount?: number; // NEW
 };
 
 export async function fetchCommunityPosts(limit = 50): Promise<CommunityPost[]> {
@@ -67,6 +68,10 @@ export async function uploadPostImage(postId: string, file: File) {
     method: 'POST',
     body: form,
   });
+}
+
+export async function fetchPostById(postId: string) {
+  return apiRequest<CommunityPost>(`/community/posts/${encodeURIComponent(postId)}`);
 }
 
 export type PostComment = {

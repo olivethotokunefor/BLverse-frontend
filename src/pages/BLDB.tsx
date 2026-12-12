@@ -83,7 +83,64 @@ export default function BLDB() {
     };
   }, [searchTerm]);
 
-  // Support deep-linking: /bldb?q=Title[&auto=1]
+  const stripParens = (s: string) => s.replace(/\(.*?\)/g, '').trim();
+  const normalize = (s: string) =>
+    stripParens(s)
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const detectRegionCode = (s: string): string | null => {
+    const t = s.toLowerCase();
+    if (t.includes('thailand') || t.includes('thai')) return 'TH';
+    if (t.includes('korea') || t.includes('korean')) return 'KR';
+    if (t.includes('japan') || t.includes('japanese')) return 'JP';
+    if (t.includes('taiwan') || t.includes('taiwanese')) return 'TW';
+    if (t.includes('china') || t.includes('chinese')) return 'CN';
+    if (t.includes('philippines') || t.includes('filipino') || t.includes('pinoy')) return 'PH';
+    return null;
+  };
+  const extractYear = (s: string): number | null => {
+    const m = s.match(/(19|20)\d{2}/);
+    return m ? parseInt(m[0], 10) : null;
+  };
+  const scoreResult = (item: TmdbTvResult, rawTitle: string): number => {
+    const want = normalize(rawTitle);
+    const n1 = item.name ? normalize(item.name) : '';
+    const n2 = item.original_name ? normalize(item.original_name) : '';
+    let score = 0;
+    if (n1 === want || n2 === want) score += 100;
+    else if (n1.startsWith(want) || n2.startsWith(want)) score += 40;
+    else {
+      if (n1.includes(want)) score += 25;
+      if (n2.includes(want)) score += 25;
+    }
+    const region = detectRegionCode(rawTitle);
+    if (region && Array.isArray(item.origin_country) && item.origin_country.includes(region)) score += 20;
+    const yq = extractYear(rawTitle);
+    if (yq && item.first_air_date) {
+      const yi = parseInt(item.first_air_date.slice(0, 4), 10);
+      if (!Number.isNaN(yi) && yi === yq) score += 10;
+    }
+    if (typeof item.vote_average === 'number') score += item.vote_average / 2;
+    if (isStrictBL(item)) score += 5;
+    return score;
+  };
+  const selectBest = (items: TmdbTvResult[], rawTitle: string): TmdbTvResult | undefined => {
+    if (!items || items.length === 0) return undefined;
+    let best = items[0];
+    let bestScore = scoreResult(best, rawTitle);
+    for (let i = 1; i < items.length; i++) {
+      const s = scoreResult(items[i], rawTitle);
+      if (s > bestScore) {
+        best = items[i];
+        bestScore = s;
+      }
+    }
+    return best;
+  };
+
+  // Support deep-linking: /bldb?q=Title[&auto=1][&goto=tmdbId]
   useEffect(() => {
     const q = (searchParams.get('q') || '').trim();
     if (!q) return;
@@ -91,13 +148,28 @@ export default function BLDB() {
     (async () => {
       try {
         setSearchTerm(q);
+        const auto = searchParams.get('auto') === '1';
+        const goto = searchParams.get('goto');
+        if (auto && goto) {
+          // Directly open a specific TMDB id but keep BLDB in history
+          navigate(`/bldb/${goto}`);
+          return;
+        }
         const data = await searchBLDramas(q);
         if (!active) return;
         const results = data.results || [];
-        const first = results.find(isStrictBL) || results[0];
-        const auto = searchParams.get('auto') === '1';
+        const first = selectBest(results, q);
         if (auto && first) {
-          navigate(`/bldb/${first.id}`);
+          const want = normalize(q);
+          const n1 = first.name ? normalize(first.name) : '';
+          const n2 = first.original_name ? normalize(first.original_name) : '';
+          const exact = n1 === want || n2 === want;
+          const score = scoreResult(first, q);
+          if (exact || score >= 60) {
+            navigate(`/bldb/${first.id}`);
+          } else {
+            setSuggestions(results);
+          }
         } else {
           setSuggestions(results);
         }
@@ -258,6 +330,13 @@ export default function BLDB() {
               style={{
                 animationDelay: `${index * 50}ms`,
                 transform: `rotate(${Math.random() * 4 - 2}deg)`,
+              }}
+              onClick={(e) => {
+                // Mobile: navigate to details when tapping the card
+                if (typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches) {
+                  e.stopPropagation();
+                  navigate(`/bldb/${drama.id}`);
+                }
               }}
             >
               <div className="relative h-64 bg-gradient-to-br from-purple-200 to-pink-200 overflow-hidden">

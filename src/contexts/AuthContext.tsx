@@ -14,7 +14,16 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(() => {
+    try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('blverse_token') : null;
+      const cached = typeof window !== 'undefined' ? localStorage.getItem('blverse_user') : null;
+      if (token && cached) return JSON.parse(cached) as AuthUser;
+      return null;
+    } catch {
+      return null;
+    }
+  });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -23,25 +32,30 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const current = await fetchCurrentUser();
         if (current) {
           setUser(current);
+          try { localStorage.setItem('blverse_user', JSON.stringify(current)); } catch {}
         } else {
           setUser(null);
+          try { localStorage.removeItem('blverse_user'); } catch {}
         }
       } catch (err) {
         console.error('Failed to load current user', err);
         setUser(null);
+        try { localStorage.removeItem('blverse_user'); } catch {}
       } finally {
         setLoading(false);
       }
     };
-
     void init();
   }, []);
 
   const signUp = async (email: string, password: string, username: string) => {
     try {
-      const result = await registerUser({ email, password, username });
-      // Do not log the user in yet; they must verify email first
-      return { error: null, message: result.message };
+      const data = await registerUser({ email, password, username });
+      // Backend returns token + user on register — log user in immediately
+      const u: AuthUser = { _id: data._id, username: data.username, email: data.email, role: data.role };
+      setUser(u);
+      try { localStorage.setItem('blverse_user', JSON.stringify(u)); } catch {}
+      return { error: null, message: data.message };
     } catch (error) {
       return { error: error as Error };
     }
@@ -50,7 +64,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signIn = async (email: string, password: string) => {
     try {
       const data = await loginUser({ email, password });
-      setUser({ _id: data._id, username: data.username, email: data.email, role: data.role });
+      const u: AuthUser = { _id: data._id, username: data.username, email: data.email, role: data.role };
+      setUser(u);
+      try { localStorage.setItem('blverse_user', JSON.stringify(u)); } catch {}
       return { error: null };
     } catch (error) {
       return { error: error as Error };
@@ -60,12 +76,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signOut = async () => {
     logoutUser();
     setUser(null);
+    try { localStorage.removeItem('blverse_user'); } catch {}
   };
 
   const refreshProfile = async () => {
     try {
       const current = await fetchCurrentUser();
       setUser(current);
+      if (current) {
+        try { localStorage.setItem('blverse_user', JSON.stringify(current)); } catch {}
+      } else {
+        try { localStorage.removeItem('blverse_user'); } catch {}
+      }
     } catch (error) {
       console.error('Failed to refresh user', error);
     }

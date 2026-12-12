@@ -8,7 +8,7 @@ import { fetchUserById, updateCurrentUserProfile } from '../api/users';
 import { trackProfileView } from '../api/notifications';
 import { fetchCommunityPosts, toggleLike as togglePostLike, fetchComments as fetchPostComments, createComment as createPostComment, type CommunityPost, type PostComment } from '../api/community';
 import { listWorks, type Work } from '../api/works';
-import { API_ORIGIN } from '../api/client';
+import { resolveMediaUrl } from '../utils/media';
 
 type ViewProfile = {
   id: string;
@@ -142,6 +142,16 @@ export default function ProfilePage() {
       .then((items) => setPostComments(items || []))
       .catch(() => setPostComments([]))
       .finally(() => setCommentsLoading(false));
+  }, [selectedPost?._id]);
+
+  // Close post modal with Escape key
+  useEffect(() => {
+    if (!selectedPost) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedPost(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [selectedPost?._id]);
 
   const onToggleLike = async () => {
@@ -398,7 +408,7 @@ export default function ProfilePage() {
                         >
                           {p.mediaUrl ? (
                             <img
-                              src={`${API_ORIGIN}${p.mediaUrl}`}
+                              src={resolveMediaUrl(p.mediaUrl)}
                               alt="post"
                               className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform"
                             />
@@ -418,34 +428,45 @@ export default function ProfilePage() {
                   )}
 
                   {selectedPost && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center">
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
                       <button className="absolute inset-0 bg-black/60" onClick={() => setSelectedPost(null)} />
-                      <div className="relative w-full max-w-5xl mx-auto rounded-3xl overflow-hidden grid md:grid-cols-2 shadow-2xl">
-                        <div className="bg-black flex items-center justify-center">
+                      <div className="relative w-full max-w-3xl md:max-w-5xl mx-auto bg-white rounded-3xl shadow-2xl overflow-hidden grid md:grid-cols-2 max-h-[90vh]">
+                        {/* Close button */}
+                        <button
+                          onClick={() => setSelectedPost(null)}
+                          className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-white shadow flex items-center justify-center text-gray-600"
+                          aria-label="Close"
+                        >
+                          ×
+                        </button>
+
+                        {/* Media / Content */}
+                        <div className={`${selectedPost.mediaUrl ? 'bg-neutral-900' : 'bg-white'} flex items-center justify-center max-h-[40vh] md:max-h-[90vh]`}>
                           {selectedPost.mediaUrl ? (
-                            <img src={`${API_ORIGIN}${selectedPost.mediaUrl}`} alt="media" className="max-h-[80vh] w-full object-contain" />
+                            <img src={resolveMediaUrl(selectedPost.mediaUrl)} alt="media" className="max-h-[60vh] md:max-h-[90vh] w-full object-contain" />
                           ) : (
-                            <div className="p-6 text-sm text-white/90 whitespace-pre-wrap max-h-[80vh] overflow-auto w-full">{selectedPost.content}</div>
+                            <div className="p-6 text-sm text-gray-800 whitespace-pre-wrap max-h-[60vh] md:max-h-[90vh] overflow-auto w-full">{selectedPost.content}</div>
                           )}
                         </div>
-                        <div className="p-4 max-h-[80vh] overflow-hidden flex flex-col bg-white/90 backdrop-blur">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white flex items-center justify-center text-xs font-bold">
-                                {(profile.display_name || profile.username)[0]?.toUpperCase()}
-                              </div>
-                              <div>
-                                <div className="text-sm font-semibold text-gray-900">{profile.display_name || profile.username}</div>
-                                <div className="text-xs text-gray-500">{new Date(selectedPost.createdAt).toLocaleString()}</div>
-                              </div>
+
+                        {/* Details */}
+                        <div className="p-4 md:p-6 overflow-y-auto flex flex-col bg-white/95 backdrop-blur">
+                          <div className="flex items-center gap-2">
+                            <div className="w-9 h-9 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white flex items-center justify-center text-xs font-bold">
+                              {(profile.display_name || profile.username)[0]?.toUpperCase()}
                             </div>
-                            <button onClick={() => setSelectedPost(null)} className="text-sm px-3 py-1.5 rounded-full border bg-white hover:bg-gray-50 shadow">Close</button>
+                            <div>
+                              <div className="text-sm font-semibold text-gray-900">{profile.display_name || profile.username}</div>
+                              <div className="text-xs text-gray-500">{new Date(selectedPost.createdAt).toLocaleString()}</div>
+                            </div>
                           </div>
 
-                          <div className="mt-3 text-sm text-gray-800 whitespace-pre-wrap">{selectedPost.content}</div>
+                          {selectedPost.content && (
+                            <div className="mt-3 text-sm text-gray-800 whitespace-pre-wrap">{selectedPost.content}</div>
+                          )}
                           {selectedPost.tags?.length ? (
                             <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-600">
-                              {selectedPost.tags.slice(0, 6).map((t) => (
+                              {selectedPost.tags.slice(0, 8).map((t) => (
                                 <span key={t} className="px-2 py-0.5 rounded-full bg-gray-100 border">#{t}</span>
                               ))}
                             </div>
@@ -459,7 +480,7 @@ export default function ProfilePage() {
                             <div className="text-sm text-gray-600">{selectedPost.likesCount || 0} likes</div>
                           </div>
 
-                          <div className="mt-3 flex-1 overflow-auto border-t">
+                          <div className="mt-4 flex-1 overflow-auto border-t">
                             {commentsLoading ? (
                               <div className="p-3 text-sm text-gray-500">Loading comments…</div>
                             ) : postComments.length === 0 ? (
@@ -467,21 +488,26 @@ export default function ProfilePage() {
                             ) : (
                               <div className="divide-y">
                                 {postComments.map((c) => (
-                                  <div key={c._id} className="p-3">
-                                    <div className="text-xs text-gray-500 mb-1">{c.user?.username} • {new Date(c.createdAt).toLocaleString()}</div>
-                                    <div className="text-sm text-gray-800 whitespace-pre-wrap">{c.content}</div>
+                                  <div key={c._id} className="p-3 flex items-start gap-2">
+                                    <div className="w-7 h-7 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white flex items-center justify-center text-[11px] font-bold">
+                                      {c.user?.username?.[0]?.toUpperCase() || 'U'}
+                                    </div>
+                                    <div className="flex-1">
+                                      <div className="text-[11px] text-gray-500 mb-1">{c.user?.username} • {new Date(c.createdAt).toLocaleString()}</div>
+                                      <div className="text-sm text-gray-800 whitespace-pre-wrap">{c.content}</div>
+                                    </div>
                                   </div>
                                 ))}
                               </div>
                             )}
                           </div>
 
-                          <div className="mt-2 flex items-center gap-2">
+                          <div className="mt-3 flex items-center gap-2">
                             <input
                               value={commentText}
                               onChange={(e) => setCommentText(e.target.value)}
                               placeholder="Add a comment…"
-                              className="flex-1 px-4 py-2 rounded-full border bg-white/70 backdrop-blur"
+                              className="flex-1 px-4 py-2 rounded-full border bg-white"
                             />
                             <button onClick={onPostComment} disabled={!commentText.trim()} className="px-4 py-2 rounded-full bg-gradient-to-r from-purple-600 via-pink-500 to-amber-500 text-white shadow hover:shadow-lg transition-transform hover:-translate-y-0.5">Post</button>
                           </div>

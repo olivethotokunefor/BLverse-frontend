@@ -1,5 +1,6 @@
 // src/api/tmdb.ts
-const TMDB_KEY = import.meta.env.VITE_TMDB_KEY;
+// Uses backend proxy by default to keep keys secure, with client-side fallback if backend is unavailable.
+import { apiRequest } from './client';
 
 export type TmdbTvResult = {
   id: number;
@@ -17,75 +18,78 @@ export type TmdbSearchResponse = {
   results: TmdbTvResult[];
 };
 
-// BL fallback: Filter by romance/drama + Asian languages
-async function fetchBLDiscover(): Promise<TmdbSearchResponse> {
-  const url = `https://api.themoviedb.org/3/discover/tv?api_key=${TMDB_KEY}&with_genres=18,10749&with_original_language=th|ko|ja|zh|tl&sort_by=popularity.desc`;
+const CLIENT_TMDB_KEY = import.meta.env.VITE_TMDB_KEY || '';
 
+async function fallbackDirectSearch(query: string): Promise<TmdbSearchResponse> {
+  if (!CLIENT_TMDB_KEY) return { results: [] };
+  const url = `https://api.themoviedb.org/3/search/tv?api_key=${CLIENT_TMDB_KEY}&query=${encodeURIComponent(query)}&language=en-US&page=1`;
   const res = await fetch(url);
-  if (!res.ok) throw new Error("TMDB discover failed");
-
+  if (!res.ok) return { results: [] };
   const json = await res.json();
-  return { results: json.results ?? [] };
+  return { results: json.results || [] };
 }
 
-export async function searchBLDramas(query?: string, opts?: { fallbackDiscover?: boolean }): Promise<TmdbSearchResponse> {
-  if (!TMDB_KEY) throw new Error("Missing TMDB API key");
+async function fallbackDirectDiscover(): Promise<TmdbSearchResponse> {
+  if (!CLIENT_TMDB_KEY) return { results: [] };
+  const url = `https://api.themoviedb.org/3/discover/tv?api_key=${CLIENT_TMDB_KEY}&with_genres=18,10749&with_original_language=th|ko|ja|zh|tl&sort_by=popularity.desc`;
+  const res = await fetch(url);
+  if (!res.ok) return { results: [] };
+  const json = await res.json();
+  return { results: json.results || [] };
+}
 
-  const trimmed = query?.trim() ?? "";
+async function fallbackDirectDetails(id: number): Promise<any> {
+  if (!CLIENT_TMDB_KEY) throw new Error('TMDB key not found');
+  const url = `https://api.themoviedb.org/3/tv/${id}?api_key=${CLIENT_TMDB_KEY}&language=en-US`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Failed to fetch drama details');
+  return res.json();
+}
+
+export async function searchBLDramas(
+  query?: string,
+  opts?: { fallbackDiscover?: boolean }
+): Promise<TmdbSearchResponse> {
+  const trimmed = query?.trim() ?? '';
   const fallbackDiscover = opts?.fallbackDiscover !== false;
 
-  // If no search input → return BL discover
   if (trimmed.length === 0) {
-    console.log("TMDB → Using BL DISCOVER fallback");
-    return await fetchBLDiscover();
-  }
-
-  // Normal TMDB search (title-based)
-  const encoded = encodeURIComponent(trimmed);
-
-  const url = `https://api.themoviedb.org/3/search/tv?api_key=${TMDB_KEY}&query=${encoded}&language=en-US&page=1`;
-
-  console.log("TMDB → calling search:", url);
-
-  const res = await fetch(url);
-  if (!res.ok) {
-    console.error("TMDB → search FAILED:", res.status, res.statusText);
-    throw new Error("Failed to fetch TMDB search");
-  }
-
-  const data = await res.json();
-
-  console.log("TMDB → search result:", {
-    query: trimmed,
-    count: data.results?.length ?? 0,
-  });
-
-  // If search returned nothing → fallback to BL discover
-  if (!data.results || data.results.length === 0) {
-    if (fallbackDiscover) {
-      console.log("TMDB → No results, using BL DISCOVER fallback");
-      return await fetchBLDiscover();
-    }
+    if (fallbackDiscover) return await discoverBLDramas();
     return { results: [] };
   }
 
-  return { results: data.results };
+  try {
+    const data = await apiRequest<TmdbSearchResponse>(`/tmdb/search?query=${encodeURIComponent(trimmed)}`);
+    if ((!data.results || data.results.length === 0) && fallbackDiscover) {
+      return await discoverBLDramas();
+    }
+    return data;
+  } catch (err) {
+    console.warn('Backend TMDB proxy failed, using fallback:', err);
+    const fallback = await fallbackDirectSearch(trimmed);
+    if ((!fallback.results || fallback.results.length === 0) && fallbackDiscover) {
+      return await fallbackDirectDiscover();
+    }
+    return fallback;
+  }
 }
 
-export async function getDramaDetails(id: number): Promise<TmdbTvResult & { genres?: { id: number; name: string }[]; number_of_episodes?: number; number_of_seasons?: number; homepage?: string | null; }> {
-  if (!TMDB_KEY) throw new Error("Missing TMDB API key");
-
-  const url = `https://api.themoviedb.org/3/tv/${id}?api_key=${TMDB_KEY}&language=en-US`;
-
-  console.log("TMDB → calling details:", url);
-
-  const res = await fetch(url);
-  if (!res.ok) {
-    console.error("TMDB → details FAILED:", res.status, res.statusText);
-    throw new Error("Failed to fetch TMDB details");
+export async function discoverBLDramas(): Promise<TmdbSearchResponse> {
+  try {
+    return await apiRequest<TmdbSearchResponse>('/tmdb/discover');
+  } catch (err) {
+    console.warn('Backend TMDB discover failed, using fallback:', err);
+    return await fallbackDirectDiscover();
   }
+}
 
-  const data = await res.json();
-  console.log("TMDB → details result for", id, data);
-  return data;
+export async function getDramaDetails(
+  id: number
+): Promise<TmdbTvResult & { genres?: { id: number; name: string }[]; number_of_episodes?: number; number_of_seasons?: number; homepage?: string | null }> {
+  try {
+    return await apiRequest(`/tmdb/details/${id}`);
+  } catch (err) {
+    console.warn('Backend TMDB details failed, using fallback:', err);
+    return await fallbackDirectDetails(id);
+  }
 }

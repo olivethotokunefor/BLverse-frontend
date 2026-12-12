@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { fetchBlWeeklySchedule, type BlWeeklyResponse } from '../api/calendar';
 import { CalendarDays, ExternalLink, Heart } from 'lucide-react';
@@ -7,6 +8,7 @@ export default function BLCalendar() {
   const [data, setData] = useState<BlWeeklyResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
@@ -25,6 +27,28 @@ export default function BLCalendar() {
       cancelled = true;
     };
   }, []);
+
+  // Clean schedule titles for better matching:
+  // - remove () and [] content
+  // - remove EP/Episode markers
+  // - remove "Season N" or "S2"/"S 2"
+  // - remove standalone country/region tokens (TH, KR, JP, TW, CN, PH)
+  const cleanTitle = (t: string) =>
+    t
+      .replace(/\(.*?\)/g, ' ')
+      .replace(/\[.*?\]/g, ' ')
+      .replace(/\bEP\s*\d+\b/gi, ' ')
+      .replace(/\bEpisode\s*\d+\b/gi, ' ')
+      .replace(/\bS(?:eason)?\s*\d+\b/gi, ' ')
+      .replace(/\s+-\s*Episode.*$/i, ' ')
+      .replace(/\b(TH|KR|JP|TW|CN|PH)\b/gi, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
+  const openCalendarItem = (title: string) => {
+    const q = encodeURIComponent(cleanTitle(title));
+    navigate(`/bldb?q=${q}&auto=1`);
+  };
 
   // Site starts with Monday → Sunday for better flow ♡
   const dayOrder = useMemo(() => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], []);
@@ -57,7 +81,7 @@ export default function BLCalendar() {
             <p className="text-lg text-gray-600 max-w-2xl mx-auto">
               Your cute guide to ongoing & upcoming Boys' Love series this week~ ✨
               <br />
-              Source:{' '}
+              Source{' '}
               <a
                 href="https://boysloveinsider.com/weekly-bl-schedule/"
                 target="_blank"
@@ -111,10 +135,21 @@ export default function BLCalendar() {
                         <ul className="space-y-3">
                           {items.map((it, idx) => (
                             <li key={idx} className="group">
-                              <div className="flex flex-col bg-white bg-opacity-60 rounded-2xl px-4 py-3 transition-all group-hover:bg-opacity-90 group-hover:scale-105">
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => openCalendarItem(it.title)}
+                                onKeyDown={(e) => e.key === 'Enter' && openCalendarItem(it.title)}
+                                className="flex flex-col bg-white bg-opacity-60 rounded-2xl px-4 py-3 transition-all group-hover:bg-opacity-90 group-hover:scale-105 cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-400"
+                                aria-label={`Open ${it.title} details`}
+                              >
                                 <span className="font-medium text-gray-800 flex items-center gap-2">
                                   <span className="text-pink-500">✧</span>
                                   {it.title}
+                                  <ExternalLink
+                                    size={16}
+                                    className="text-purple-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                  />
                                   <span className="text-pink-500">✧</span>
                                 </span>
                                 {it.extra && (

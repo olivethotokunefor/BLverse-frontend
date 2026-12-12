@@ -4,7 +4,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getWork, getChapter, giveKudos, toggleBookmark, type Work, type WorkChapter } from '../api/works';
 import { listChaptersMeta, getEntireWork, addChapter, recordHit, updateChapter, deleteChapter, updateWork, deleteWork } from '../api/works';
-import { API_ORIGIN, ApiError } from '../api/client';
+import { ApiError } from '../api/client';
+import { resolveMediaUrl } from '../utils/media';
 import { getMyReadingProgressForWork, upsertReadingProgress } from '../api/readingProgress';
 import { createWorkChapterComment, deleteWorkComment, listWorkChapterComments, toggleWorkCommentLike, updateWorkComment, type WorkComment } from '../api/workComments';
 import { searchUsers, type UserProfile } from '../api/users';
@@ -382,7 +383,10 @@ export default function WorkRead() {
         } catch {
           nums = [];
         }
-
+        if (nums.length === 0) {
+          setChapter(null);
+          return;
+        }
         const fallback = nums[0] || 1;
         const target = nums.length
           ? (nums.includes(number)
@@ -833,14 +837,14 @@ export default function WorkRead() {
         ))}
         {loading ? (
           <div className="py-16 text-center text-gray-500">Loading…</div>
-        ) : !work || !chapter ? (
+        ) : !work ? (
           <div className="py-16 text-center text-gray-500">Not found</div>
         ) : (
           <>
             {!readerMode && (
             <div className="relative h-56 rounded-3xl overflow-hidden mb-4 bl-hero">
               {work.coverImage ? (
-                <img src={`${API_ORIGIN}${work.coverImage}`} alt={work.title} className="absolute inset-0 w-full h-full object-cover" />
+                <img src={resolveMediaUrl(work.coverImage)} alt={work.title} className="absolute inset-0 w-full h-full object-cover" />
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-fuchsia-200 to-violet-200" />
               )}
@@ -861,7 +865,9 @@ export default function WorkRead() {
                       <button onClick={() => setConfirmDeleteWork(true)} className="px-3 py-1.5 rounded-full border text-sm bg-white/80 backdrop-blur hover:bg-white transition-transform hover:-translate-y-0.5 active:translate-y-0">Delete work</button>
                     </>
                   )}
-                  <button onClick={next} className="hidden sm:inline-flex px-4 py-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white text-sm font-semibold shadow hover:shadow-xl transition-transform hover:-translate-y-0.5 active:translate-y-0">Next chapter</button>
+                  {chapter && (
+                    <button onClick={next} className="hidden sm:inline-flex px-4 py-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white text-sm font-semibold shadow hover:shadow-xl transition-transform hover:-translate-y-0.5 active:translate-y-0">Next chapter</button>
+                  )}
                 </div>
               </div>
             </div>
@@ -885,7 +891,11 @@ export default function WorkRead() {
                   <div className="flex items-center gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold truncate">{work.title}</div>
-                      <div className="text-xs text-gray-600 truncate">Ch {number}{chapter?.title ? `: ${chapter.title}` : ''}</div>
+                      {chapter ? (
+                        <div className="text-xs text-gray-600 truncate">Ch {number}{chapter?.title ? `: ${chapter.title}` : ''}</div>
+                      ) : (
+                        <div className="text-xs text-gray-600 truncate">No chapters yet</div>
+                      )}
                     </div>
                     <button onClick={() => setShowSettings(true)} className="px-3 py-1.5 rounded-full border border-white/70 bg-white/70 hover:bg-white text-sm shadow-sm transition-transform hover:-translate-y-0.5 active:translate-y-0" aria-label="Reading settings">Aa</button>
                     <button
@@ -900,8 +910,12 @@ export default function WorkRead() {
                     {user && work.author?._id === user._id && (
                       <div className="flex items-center gap-2">
                         <button onClick={openPublish} className="px-3 py-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white text-sm shadow hover:shadow-xl transition-transform hover:-translate-y-0.5 active:translate-y-0">Publish</button>
-                        <button onClick={openEditChapter} className="px-3 py-1.5 rounded-full border border-white/70 bg-white/70 hover:bg-white text-sm shadow-sm transition-transform hover:-translate-y-0.5 active:translate-y-0">Edit ch.</button>
-                        <button onClick={() => setConfirmDeleteChapter(true)} className="px-3 py-1.5 rounded-full border border-white/70 bg-white/70 hover:bg-white text-sm shadow-sm transition-transform hover:-translate-y-0.5 active:translate-y-0">Delete ch.</button>
+                        {chapter && (
+                          <>
+                            <button onClick={openEditChapter} className="px-3 py-1.5 rounded-full border border-white/70 bg-white/70 hover:bg-white text-sm shadow-sm transition-transform hover:-translate-y-0.5 active:translate-y-0">Edit ch.</button>
+                            <button onClick={() => setConfirmDeleteChapter(true)} className="px-3 py-1.5 rounded-full border border-white/70 bg-white/70 hover:bg-white text-sm shadow-sm transition-transform hover:-translate-y-0.5 active:translate-y-0">Delete ch.</button>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
@@ -919,7 +933,7 @@ export default function WorkRead() {
                 </div>
               )}
 
-              {!readerMode && (
+              {!readerMode && chapter && (
               <div className="flex items-center justify-between mb-2">
                 <div className="text-lg font-semibold">Chapter {chapter.number}: {chapter.title || 'Untitled'}</div>
                 <div className="text-xs text-gray-500">Words: {chapter.words}</div>
@@ -939,7 +953,7 @@ export default function WorkRead() {
                     style={{ fontSize: `${fontSize}px`, lineHeight, fontFamily: fontFamily === 'system' ? 'ui-sans-serif, system-ui, -apple-system' : fontFamily === 'georgia' ? 'Georgia, Cambria, Times New Roman, Times, serif' : 'ui-serif, Georgia, Cambria, Times New Roman, Times, serif' }}
                   >
                     <div className={`p-5 md:p-6 ${dropCaps ? 'first-letter:text-5xl first-letter:font-bold first-letter:mr-2 first-letter:float-left first-letter:leading-[0.8]' : ''}`}>
-                      {chapter.content}
+                      {chapter?.content || ''}
                     </div>
                   </article>
                 </div>
@@ -962,7 +976,7 @@ export default function WorkRead() {
               )}
             </div>
 
-            {!readerMode && (
+            {!readerMode && chapter && (
             <div className="mt-6 flex items-center justify-between">
               <button onClick={prev} className="px-4 py-1.5 rounded-full border disabled:opacity-50" disabled={number <= 1}>« Previous</button>
               <div className="text-xs text-gray-600">{number} / {work.chaptersTotal || work.chaptersCount || 1}</div>
@@ -1011,7 +1025,7 @@ export default function WorkRead() {
             </div>
             )}
 
-            {!readerMode && !entireMode && (
+            {!readerMode && !entireMode && chapter && (
               <div className="mt-8">
                 <div className="relative rounded-3xl p-[2px] bl-candy-border shadow-xl">
                   <div className="relative rounded-3xl bg-white/85 backdrop-blur overflow-hidden bl-glow">

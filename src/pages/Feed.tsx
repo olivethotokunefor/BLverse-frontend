@@ -20,6 +20,7 @@ type FeedItem = {
     display_name?: string;
   };
   likes_count?: number;
+  comments_count?: number;
   route?: string;
 };
 
@@ -55,6 +56,7 @@ export default function Feed() {
                 ? { id: p.user._id, username: p.user.username, display_name: p.user.profile?.fullName }
                 : undefined,
               likes_count: p.likesCount || 0,
+              comments_count: p.commentsCount || 0,
               route: '/community',
             }))
           );
@@ -239,12 +241,20 @@ export default function Feed() {
                         <Icon size={16} />
                         <span>{item.type}</span>
                       </div>
-                      {item.likes_count !== undefined && (
-                        <div className="flex items-center gap-1 text-gray-500 text-sm">
-                          <Heart size={14} />
-                          <span>{item.likes_count}</span>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-3">
+                        {item.likes_count !== undefined && (
+                          <div className="flex items-center gap-1 text-gray-500 text-sm">
+                            <Heart size={14} />
+                            <span>{item.likes_count}</span>
+                          </div>
+                        )}
+                        {item.comments_count !== undefined && (
+                          <div className="flex items-center gap-1 text-gray-500 text-sm">
+                            <MessageCircle size={14} />
+                            <span>{item.comments_count}</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
                     <h3 className="text-xl font-bold text-gray-800 line-clamp-2">
                       {item.title}

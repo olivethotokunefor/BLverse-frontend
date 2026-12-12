@@ -10,11 +10,13 @@ export type AuthUser = {
 export type AuthResponse = AuthUser & { token: string };
 
 export async function registerUser(payload: { username: string; email: string; password: string }) {
-  // Backend returns a message and, in dev, may include devToken for manual verification
-  return apiRequest<{ message: string; devToken?: string }>('/auth/register', {
+  // Backend returns JWT + user data on register — we store the token for immediate auto-login
+  const data = await apiRequest<AuthResponse & { message: string }>('/auth/register', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  if (data.token) setAuthToken(data.token);
+  return data;
 }
 
 export async function loginUser(payload: { email: string; password: string }) {

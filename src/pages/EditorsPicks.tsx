@@ -364,7 +364,10 @@ export default function EditorsPicks() {
   }, [lists, activeTag]);
 
   const openItem = (it: CuratedList['items'][number]) => {
-    if (it.tmdbId) return navigate(`/bldb/${it.tmdbId}`);
+    if (it.tmdbId) {
+      const q = encodeURIComponent(it.title);
+      return navigate(`/bldb?q=${q}&auto=1&goto=${it.tmdbId}`);
+    }
     if (it.url) {
       try { window.open(it.url, '_blank'); } catch {}
       return;
