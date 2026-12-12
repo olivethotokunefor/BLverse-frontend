@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { MessageCircle, MapPin, Film, Heart, Sparkles, UserPlus, UserCheck, Users } from 'lucide-react';
+import { MessageCircle, MapPin, Film, Heart, Sparkles, UserPlus, UserCheck, Users, BookmarkCheck, Star } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchUserById, toggleFollowUser, updateCurrentUserProfile } from '../api/users';
 import { trackProfileView } from '../api/notifications';
 import { fetchCommunityPosts, toggleLike as togglePostLike, fetchComments as fetchPostComments, createComment as createPostComment, type CommunityPost, type PostComment } from '../api/community';
 import { listWorks, type Work } from '../api/works';
+import { getUserWatchlist, type WatchlistEntry } from '../api/watchlist';
 import { resolveMediaUrl } from '../utils/media';
 
 type ViewProfile = {
@@ -41,6 +42,7 @@ export default function ProfilePage() {
   const [postsLoading, setPostsLoading] = useState(false);
   const [userWorks, setUserWorks] = useState<Work[]>([]);
   const [worksLoading, setWorksLoading] = useState(false);
+  const [userWatchlist, setUserWatchlist] = useState<WatchlistEntry[]>([]);
   const [selectedPost, setSelectedPost] = useState<CommunityPost | null>(null);
   const [postComments, setPostComments] = useState<PostComment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -163,6 +165,10 @@ export default function ProfilePage() {
     if (!profile) return;
     const username = profile.username;
     const id = profile.id;
+
+    void getUserWatchlist(id)
+      .then((list) => setUserWatchlist(list))
+      .catch(() => setUserWatchlist([]));
 
     setPostsLoading(true);
     void fetchCommunityPosts(100)
@@ -423,6 +429,62 @@ export default function ProfilePage() {
                     ))}
                   </div>
                 </section>
+
+                {/* User Drama Watchlist */}
+                {userWatchlist.length > 0 && (
+                  <section className="bg-white/70 rounded-3xl p-5 border border-purple-50 shadow-lg">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-2">
+                        <BookmarkCheck size={18} className="text-purple-600" />
+                        <h2 className="text-sm font-semibold text-gray-800">
+                          Drama Watchlist ({userWatchlist.length})
+                        </h2>
+                      </div>
+                      {isOwnProfile && (
+                        <button
+                          type="button"
+                          onClick={() => navigate('/watchlist')}
+                          className="text-xs font-semibold text-purple-600 hover:underline"
+                        >
+                          Manage Watchlist
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {userWatchlist.slice(0, 6).map((item) => (
+                        <button
+                          key={item._id}
+                          type="button"
+                          onClick={() => navigate(`/bldb/${item.tmdbId}`)}
+                          className="flex items-center gap-2.5 p-2 rounded-xl border bg-white hover:border-purple-300 text-left transition"
+                        >
+                          {item.posterPath ? (
+                            <img
+                              src={`https://image.tmdb.org/t/p/w92${item.posterPath}`}
+                              alt={item.title}
+                              className="w-10 h-14 rounded-lg object-cover shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-14 rounded-lg bg-purple-50 flex items-center justify-center shrink-0">
+                              <Film size={16} className="text-purple-400" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-gray-900 line-clamp-2">{item.title}</div>
+                            <div className="text-[10px] text-purple-700 capitalize mt-0.5">
+                              {item.status.replace(/_/g, ' ')}
+                            </div>
+                            {item.rating > 0 && (
+                              <div className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600">
+                                <Star size={10} fill="currentColor" /> {item.rating}/10
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
                 {/* User fanfictions (works) */}
                 <section className="bg-white/70 rounded-3xl p-5 border border-purple-50 shadow-lg">

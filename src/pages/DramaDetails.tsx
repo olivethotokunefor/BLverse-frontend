@@ -14,11 +14,21 @@ import {
   Calendar,
   Sparkles,
   ExternalLink,
+  BookmarkCheck,
+  Plus,
+  Minus,
 } from 'lucide-react';
 import Layout from '../components/Layout';
 import { getTvFullDetails } from '../api/tmdbDetails';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchUserById, updateCurrentUserProfile } from '../api/users';
+import {
+  getDramaWatchlistStats,
+  upsertWatchlistEntry,
+  removeWatchlistEntry,
+  type DramaWatchlistStats,
+  type WatchlistStatus,
+} from '../api/watchlist';
 
 type DramaDetailsType = {
   id: number;
@@ -73,6 +83,10 @@ export default function DramaDetails() {
   // Trailer modal state
   const [showTrailer, setShowTrailer] = useState(false);
 
+  // Watchlist & community stats state
+  const [watchlistStats, setWatchlistStats] = useState<DramaWatchlistStats | null>(null);
+  const [savingWatchlist, setSavingWatchlist] = useState(false);
+
   useEffect(() => {
     if (!tmdbId) return;
 
@@ -94,6 +108,12 @@ export default function DramaDetails() {
             setIsFavorite(favs.some((f: string) => f.toLowerCase() === title.toLowerCase() || f === String(tmdbId)));
           } catch {}
         }
+
+        // Load BLVerse community watchlist stats + user's entry
+        try {
+          const stats = await getDramaWatchlistStats(Number(tmdbId));
+          if (mounted) setWatchlistStats(stats);
+        } catch {}
       } catch (err) {
         console.error('Error loading drama details:', err);
         if (mounted) setError('Failed to load drama details. Please try again.');
@@ -158,6 +178,53 @@ export default function DramaDetails() {
       console.error('Failed to update favorites:', err);
     } finally {
       setSavingFav(false);
+    }
+  };
+
+  const handleSaveWatchlist = async (patch: {
+    status?: WatchlistStatus;
+    rating?: number;
+    episodesWatched?: number;
+  }) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    if (!drama) return;
+    const current = watchlistStats?.myEntry;
+    const nextStatus = patch.status || current?.status || 'want_to_watch';
+    const nextRating = patch.rating !== undefined ? patch.rating : current?.rating || 0;
+    const nextEp =
+      patch.episodesWatched !== undefined ? patch.episodesWatched : current?.episodesWatched || 0;
+
+    try {
+      setSavingWatchlist(true);
+      await upsertWatchlistEntry(drama.id, {
+        title,
+        posterPath: drama.poster_path || '',
+        status: nextStatus,
+        rating: nextRating,
+        episodesWatched: nextEp,
+        totalEpisodes: drama.number_of_episodes || 0,
+      });
+      const updatedStats = await getDramaWatchlistStats(drama.id);
+      setWatchlistStats(updatedStats);
+    } catch (err) {
+      console.error('Failed to update watchlist:', err);
+    } finally {
+      setSavingWatchlist(false);
+    }
+  };
+
+  const handleRemoveWatchlist = async () => {
+    if (!drama) return;
+    try {
+      setSavingWatchlist(true);
+      await removeWatchlistEntry(drama.id);
+      const updatedStats = await getDramaWatchlistStats(drama.id);
+      setWatchlistStats(updatedStats);
+    } finally {
+      setSavingWatchlist(false);
     }
   };
 
@@ -363,6 +430,119 @@ export default function DramaDetails() {
                 )}
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Watchlist & BLVerse Tracker Card */}
+        <div className="bg-white rounded-3xl p-5 md:p-6 shadow-sm border border-purple-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-800 uppercase tracking-wider">
+                <BookmarkCheck size={15} className="text-purple-600" /> Track Your Progress
+              </span>
+              {watchlistStats && (
+                <span className="text-xs text-gray-500">
+                  • {watchlistStats.counts.watching} watching • {watchlistStats.counts.completed} completed
+                  {watchlistStats.ratingsCount > 0 && (
+                    <span className="ml-1 font-semibold text-amber-600">
+                      • ★ {watchlistStats.averageRating}/10 ({watchlistStats.ratingsCount})
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'want_to_watch', label: 'Want to Watch' },
+                  { id: 'watching', label: 'Watching' },
+                  { id: 'completed', label: 'Completed' },
+                  { id: 'dropped', label: 'Dropped' },
+                ] as const
+              ).map((opt) => {
+                const active = watchlistStats?.myEntry?.status === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={savingWatchlist}
+                    onClick={() => void handleSaveWatchlist({ status: opt.id })}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${
+                      active
+                        ? 'bg-gradient-to-r from-purple-600 to-pink-500 text-white border-transparent shadow-sm'
+                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-purple-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+
+              {watchlistStats?.myEntry && (
+                <button
+                  type="button"
+                  disabled={savingWatchlist}
+                  onClick={() => void handleRemoveWatchlist()}
+                  className="px-3 py-1.5 rounded-full text-xs font-medium text-rose-600 hover:bg-rose-50"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Episode stepper */}
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-purple-50 border border-purple-100 text-xs font-semibold text-purple-900">
+              <button
+                type="button"
+                disabled={savingWatchlist || (watchlistStats?.myEntry?.episodesWatched || 0) <= 0}
+                onClick={() =>
+                  void handleSaveWatchlist({
+                    episodesWatched: Math.max(0, (watchlistStats?.myEntry?.episodesWatched || 0) - 1),
+                  })
+                }
+                className="p-0.5 rounded-full hover:bg-purple-200 disabled:opacity-40"
+              >
+                <Minus size={13} />
+              </button>
+              <span>
+                Ep {watchlistStats?.myEntry?.episodesWatched || 0}
+                {drama.number_of_episodes ? ` / ${drama.number_of_episodes}` : ''}
+              </span>
+              <button
+                type="button"
+                disabled={savingWatchlist}
+                onClick={() => {
+                  const cur = watchlistStats?.myEntry?.episodesWatched || 0;
+                  const max = drama.number_of_episodes || 0;
+                  const next = max > 0 ? Math.min(max, cur + 1) : cur + 1;
+                  void handleSaveWatchlist({
+                    episodesWatched: next,
+                    status: max > 0 && next >= max ? 'completed' : watchlistStats?.myEntry?.status || 'watching',
+                  });
+                }}
+                className="p-0.5 rounded-full hover:bg-purple-200"
+              >
+                <Plus size={13} />
+              </button>
+            </div>
+
+            {/* Personal Rating */}
+            <select
+              value={watchlistStats?.myEntry?.rating || 0}
+              disabled={savingWatchlist}
+              onChange={(e) => void handleSaveWatchlist({ rating: Number(e.target.value) })}
+              className="px-3.5 py-1.5 rounded-full border border-amber-200 bg-amber-50 text-amber-900 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
+            >
+              <option value={0}>Rate (★)</option>
+              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                <option key={n} value={n}>
+                  ★ {n}/10
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

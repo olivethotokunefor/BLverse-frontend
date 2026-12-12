@@ -107,7 +107,7 @@ return (
               className="group bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl transition-all duration-300 hover:-translate-y-2"
               style={{
                 animationDelay: `${index * 50}ms`,
-                transform: `rotate(${Math.random() * 3 - 1.5}deg)`
+                transform: `rotate(${((index % 5) - 2) * 0.6}deg)`
               }}
             >
               <div className="relative h-56 bg-gradient-to-br from-indigo-200 to-purple-200 overflow-hidden">

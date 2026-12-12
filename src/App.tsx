@@ -26,6 +26,7 @@ import CurrentlyReading from './pages/CurrentlyReading';
 import BLCalendar from './pages/BLCalendar';
 import Ships from './pages/Ships';
 import BLRecommender from './pages/BLRecommender';
+import Watchlist from './pages/Watchlist';
 
 function LoadingSplash() {
   return (
@@ -136,6 +137,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <WorkRead />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/watchlist"
+            element={
+              <ProtectedRoute>
+                <Watchlist />
               </ProtectedRoute>
             }
           />
