@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { MessageCircle, MapPin, Film, Heart, Sparkles } from 'lucide-react';
+import { MessageCircle, MapPin, Film, Heart, Sparkles, UserPlus, UserCheck, Users } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../contexts/AuthContext';
-import { fetchUserById, updateCurrentUserProfile } from '../api/users';
+import { fetchUserById, toggleFollowUser, updateCurrentUserProfile } from '../api/users';
 import { trackProfileView } from '../api/notifications';
 import { fetchCommunityPosts, toggleLike as togglePostLike, fetchComments as fetchPostComments, createComment as createPostComment, type CommunityPost, type PostComment } from '../api/community';
 import { listWorks, type Work } from '../api/works';
@@ -15,9 +15,17 @@ type ViewProfile = {
   username: string;
   display_name: string | null;
   bio: string | null;
+  avatar: string | null;
   country: string | null;
   favorite_dramas: string[];
   favorite_ships: string[];
+  followersCount: number;
+  followingCount: number;
+  isFollowing: boolean;
+  preferences?: {
+    favoriteCountries?: string[];
+    favoriteGenres?: string[];
+  };
   created_at: string;
 };
 
@@ -79,11 +87,16 @@ export default function ProfilePage() {
         username: data.username,
         display_name: data.profile?.fullName ?? null,
         bio: data.profile?.bio ?? null,
+        avatar: data.profile?.avatar ?? null,
         country: data.profile?.country ?? null,
         favorite_dramas: data.profile?.favoriteDramas ?? [],
         favorite_ships: data.profile?.favoriteShips ?? [],
-        created_at: new Date().toISOString(),
-      } as any;
+        followersCount: data.followersCount ?? 0,
+        followingCount: data.followingCount ?? 0,
+        isFollowing: !!data.isFollowing,
+        preferences: data.preferences,
+        created_at: data.createdAt || new Date().toISOString(),
+      };
 
       setProfile(vp);
       setLoading(false);
@@ -105,9 +118,45 @@ export default function ProfilePage() {
 
   
 
+  const [followLoading, setFollowLoading] = useState(false);
+
   const handleMessage = () => {
     if (!userId) return;
-    navigate(`/messages/${userId}`);
+    navigate(`/messages/${profile?.id || userId}`);
+  };
+
+  const handleToggleFollow = async () => {
+    if (!profile || isOwnProfile || followLoading) return;
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const prevFollowing = profile.isFollowing;
+    const prevCount = profile.followersCount;
+    setProfile({
+      ...profile,
+      isFollowing: !prevFollowing,
+      followersCount: Math.max(0, prevCount + (prevFollowing ? -1 : 1)),
+    });
+    try {
+      setFollowLoading(true);
+      const res = await toggleFollowUser(profile.id);
+      setProfile((p) =>
+        p
+          ? {
+              ...p,
+              isFollowing: res.following,
+              followersCount: res.followersCount,
+            }
+          : p
+      );
+    } catch {
+      setProfile((p) =>
+        p ? { ...p, isFollowing: prevFollowing, followersCount: prevCount } : p
+      );
+    } finally {
+      setFollowLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -265,15 +314,30 @@ export default function ProfilePage() {
           <div className="px-6 md:px-10 pb-8 -mt-12 relative z-10">
             <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
               <div className="flex items-end gap-4">
-                <div className="relative w-28 h-28 rounded-3xl border-4 border-white bg-gradient-to-br from-pink-500 via-purple-500 to-amber-400 flex items-center justify-center text-white text-4xl font-black shadow-2xl group transition-transform duration-300 hover:scale-105">
-                  {(profile.display_name || profile.username)[0]?.toUpperCase()}
+                <div className="relative w-28 h-28 rounded-3xl border-4 border-white bg-gradient-to-br from-pink-500 via-purple-500 to-amber-400 flex items-center justify-center text-white text-4xl font-black shadow-2xl overflow-hidden group transition-transform duration-300 hover:scale-105">
+                  {profile.avatar ? (
+                    <img
+                      src={resolveMediaUrl(profile.avatar)}
+                      alt={profile.display_name || profile.username}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    (profile.display_name || profile.username)[0]?.toUpperCase()
+                  )}
                 </div>
                 <div className="space-y-1">
                   <h1 className="text-3xl md:text-4xl font-extrabold text-gray-900 tracking-tight">
                     {profile.display_name || profile.username}
                   </h1>
                   <p className="text-sm text-gray-600">@{profile.username}</p>
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-gray-700">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-gray-700 pt-1">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-purple-100 text-purple-800 font-semibold">
+                      <Users size={13} />
+                      {profile.followersCount} {profile.followersCount === 1 ? 'follower' : 'followers'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 font-semibold">
+                      {profile.followingCount} following
+                    </span>
                     {profile.country && (
                       <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-pink-50 text-pink-600">
                         <MapPin size={14} />
@@ -295,12 +359,26 @@ export default function ProfilePage() {
                     <Sparkles size={18} /> Edit Profile
                   </button>
                 ) : (
-                  <button
-                    onClick={handleMessage}
-                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 text-white text-sm font-semibold shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 hover:scale-[1.02]"
-                  >
-                    <MessageCircle size={18} /> Message
-                  </button>
+                  <>
+                    <button
+                      onClick={() => void handleToggleFollow()}
+                      disabled={followLoading}
+                      className={`inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 hover:scale-[1.02] ${
+                        profile.isFollowing
+                          ? 'bg-white border-2 border-purple-400 text-purple-700 hover:bg-purple-50'
+                          : 'bg-gradient-to-r from-purple-600 to-pink-500 text-white'
+                      }`}
+                    >
+                      {profile.isFollowing ? <UserCheck size={17} /> : <UserPlus size={17} />}
+                      {profile.isFollowing ? 'Following' : 'Follow'}
+                    </button>
+                    <button
+                      onClick={handleMessage}
+                      className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500 text-white text-sm font-semibold shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 hover:scale-[1.02]"
+                    >
+                      <MessageCircle size={18} /> Message
+                    </button>
+                  </>
                 )}
               </div>
             </div>

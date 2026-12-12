@@ -5,6 +5,13 @@ export type AuthUser = {
   username: string;
   email: string;
   role: string;
+  onboardingCompleted?: boolean;
+  preferences?: {
+    favoriteCountries?: string[];
+    favoriteGenres?: string[];
+  };
+  followers?: string[];
+  following?: string[];
 };
 
 export type AuthResponse = AuthUser & { token: string };

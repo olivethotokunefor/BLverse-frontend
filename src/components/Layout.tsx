@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Menu, X, Search, Home, Users, Film, BookOpen, CalendarDays, Newspaper, MessageCircle, Star, LogOut, Bell } from 'lucide-react';
-import { fetchConversations, fetchMessages } from '../api/messages';
+import { fetchConversations } from '../api/messages';
 import { connectSocket, onSocket, joinUserRoom } from '../realtime/socket';
 import { fetchNotifications, fetchUnreadNotificationsCount, markAllNotificationsRead, markNotificationsRead, type NotificationItem } from '../api/notifications';
+import OnboardingModal from './OnboardingModal';
 type LayoutProps = {
   children: ReactNode;
   hideHeader?: boolean;
@@ -15,7 +16,7 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const navigate = useNavigate();
-  const { user, signOut } = useAuth();
+  const { user, signOut, refreshProfile } = useAuth();
   const [unread, setUnread] = useState(0);
   const [notifUnread, setNotifUnread] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
@@ -46,20 +47,6 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
         const convos = await fetchConversations();
         const total = convos.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
         setUnread(total);
-        // Fallback: if backend does not provide unreadCount, compute a lightweight estimate
-        if (total === 0 && convos.length > 0) {
-          try {
-            const slice = convos.slice(0, 10);
-            const counts = await Promise.all(
-              slice.map(async (c) => {
-                const msgs = await fetchMessages(c.id, 20);
-                return msgs.reduce((n, m) => n + ((m.sender !== user._id && (!m.readBy || !m.readBy.includes(user._id))) ? 1 : 0), 0);
-              })
-            );
-            const sum = counts.reduce((a, b) => a + b, 0);
-            if (sum > 0) setUnread(sum);
-          } catch {}
-        }
       } catch {
         setUnread(0);
       }
@@ -136,6 +123,7 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
     if (n.type === 'mention') return `${name} mentioned you`;
     if (n.type === 'kudos') return `${name} gave kudos to your work`;
     if (n.type === 'profile_view') return `${name} viewed your profile`;
+    if (n.type === 'follow') return `${name} started following you`;
     return `${name} interacted with you`;
   };
 
@@ -376,6 +364,10 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
       <main className="container mx-auto px-4 py-8">
         {children}
       </main>
+
+      {user && user.onboardingCompleted === false && (
+        <OnboardingModal username={user.username} onCompleted={refreshProfile} />
+      )}
     </div>
   );
 }

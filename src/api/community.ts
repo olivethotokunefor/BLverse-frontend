@@ -1,5 +1,21 @@
 import { apiRequest, API_ORIGIN } from './client';
 
+export type PostCategory = 'discussion' | 'rec' | 'fanart' | 'question' | 'news' | 'meme';
+
+export type PostPollOption = {
+  _id?: string;
+  text: string;
+  votesCount: number;
+};
+
+export type PostPoll = {
+  question: string;
+  options: PostPollOption[];
+  totalVotes: number;
+  endsAt: string | null;
+  userVotedOptionIndex?: number | null;
+};
+
 export type CommunityPost = {
   _id: string;
   user: {
@@ -14,18 +30,35 @@ export type CommunityPost = {
   };
   content: string;
   tags: string[];
+  category?: PostCategory;
+  hasSpoiler?: boolean;
+  spoilerLabel?: string;
+  poll?: PostPoll;
   likesCount: number;
   createdAt: string;
   mediaUrl?: string;
   likedByMe?: boolean;
-  commentsCount?: number; // NEW
+  commentsCount?: number;
+};
+
+export type CreatePostInput = {
+  content: string;
+  tags: string[];
+  category?: PostCategory;
+  hasSpoiler?: boolean;
+  spoilerLabel?: string;
+  poll?: {
+    question: string;
+    options: string[];
+    durationHours?: number;
+  };
 };
 
 export async function fetchCommunityPosts(limit = 50): Promise<CommunityPost[]> {
   return apiRequest<CommunityPost[]>(`/community/posts?limit=${limit}`);
 }
 
-export async function createCommunityPost(payload: { content: string; tags: string[] }) {
+export async function createCommunityPost(payload: CreatePostInput) {
   return apiRequest<CommunityPost>('/community/posts', {
     method: 'POST',
     body: JSON.stringify(payload),
@@ -38,17 +71,42 @@ export async function toggleLike(postId: string) {
   });
 }
 
+export async function votePoll(postId: string, optionIndex: number) {
+  return apiRequest<{ postId: string; poll: PostPoll }>(`/community/posts/${postId}/poll/vote`, {
+    method: 'POST',
+    body: JSON.stringify({ optionIndex }),
+  });
+}
+
+export type FeedScope = 'explore' | 'following';
 export type FeedCursor = { cursorCreatedAt: string; cursorId: string } | undefined;
-export async function fetchFeed(params: { limit?: number; cursor?: FeedCursor; tag?: string }) {
+export async function fetchFeed(params: {
+  limit?: number;
+  cursor?: FeedCursor;
+  tag?: string;
+  category?: PostCategory;
+  scope?: FeedScope;
+}) {
   const q = new URLSearchParams();
   if (params.limit) q.set('limit', String(params.limit));
   if (params.tag) q.set('tag', params.tag);
+  if (params.category) q.set('category', params.category);
+  if (params.scope) q.set('scope', params.scope);
   if (params.cursor?.cursorCreatedAt) q.set('cursorCreatedAt', params.cursor.cursorCreatedAt);
   if (params.cursor?.cursorId) q.set('cursorId', params.cursor.cursorId);
   return apiRequest<{ items: CommunityPost[]; nextCursor?: FeedCursor }>(`/community/feed?${q.toString()}`);
 }
 
-export async function updateCommunityPost(postId: string, payload: { content?: string; tags?: string[] }) {
+export async function updateCommunityPost(
+  postId: string,
+  payload: {
+    content?: string;
+    tags?: string[];
+    category?: PostCategory;
+    hasSpoiler?: boolean;
+    spoilerLabel?: string;
+  }
+) {
   return apiRequest<CommunityPost>(`/community/posts/${postId}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
@@ -138,6 +196,7 @@ export type CommunityStreamHandlers = Partial<{
   post_updated: (post: CommunityPost) => void;
   post_deleted: (data: { postId: string }) => void;
   like_toggled: (data: { postId: string; likesCount: number; liked: boolean }) => void;
+  poll_updated: (data: { postId: string; poll: PostPoll }) => void;
   comment_created: (data: { postId: string; comment: PostComment }) => void;
   comment_updated: (data: { comment: PostComment }) => void;
   comment_deleted: (data: { commentId: string }) => void;
@@ -161,6 +220,7 @@ export function subscribeCommunityStream(handlers: CommunityStreamHandlers) {
   bind('post_updated');
   bind('post_deleted');
   bind('like_toggled');
+  bind('poll_updated');
   bind('comment_created');
   bind('comment_updated');
   bind('comment_deleted');

@@ -3,8 +3,17 @@ import { apiRequest } from './client';
 export type UserProfile = {
   _id: string;
   username: string;
-  email: string;
+  email?: string;
   role: string;
+  onboardingCompleted?: boolean;
+  followersCount?: number;
+  followingCount?: number;
+  isFollowing?: boolean;
+  createdAt?: string;
+  preferences?: {
+    favoriteCountries?: string[];
+    favoriteGenres?: string[];
+  };
   profile?: {
     fullName?: string;
     bio?: string;
@@ -17,7 +26,7 @@ export type UserProfile = {
 };
 
 export async function fetchUserById(id: string) {
-  return apiRequest<UserProfile>(`/users/${id}`);
+  return apiRequest<UserProfile>(`/users/${encodeURIComponent(id)}`);
 }
 
 export async function updateCurrentUserProfile(payload: {
@@ -38,4 +47,28 @@ export async function updateCurrentUserProfile(payload: {
 export async function searchUsers(query: string) {
   const q = encodeURIComponent(query);
   return apiRequest<UserProfile[]>(`/users/search?q=${q}`);
+}
+
+export async function fetchSuggestedUsers(limit = 12) {
+  return apiRequest<UserProfile[]>(`/users/suggested?limit=${limit}`);
+}
+
+export async function toggleFollowUser(userIdOrUsername: string) {
+  return apiRequest<{ following: boolean; followersCount: number; followingCount: number }>(
+    `/users/${encodeURIComponent(userIdOrUsername)}/follow`,
+    { method: 'POST' }
+  );
+}
+
+export async function completeOnboarding(payload: {
+  favoriteCountries?: string[];
+  favoriteGenres?: string[];
+  country?: string;
+  bio?: string;
+  skipped?: boolean;
+}) {
+  return apiRequest<UserProfile>('/users/onboarding', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
 }

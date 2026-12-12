@@ -11,7 +11,7 @@ export type NotificationActor = {
 
 export type NotificationItem = {
   id: string;
-  type: 'like' | 'comment' | 'reply' | 'mention' | 'profile_view' | 'kudos';
+  type: 'like' | 'comment' | 'reply' | 'mention' | 'profile_view' | 'kudos' | 'follow';
   entityType: string;
   entityId: string;
   url: string;

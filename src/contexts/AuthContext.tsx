@@ -52,7 +52,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       const data = await registerUser({ email, password, username });
       // Backend returns token + user on register — log user in immediately
-      const u: AuthUser = { _id: data._id, username: data.username, email: data.email, role: data.role };
+      const u: AuthUser = {
+        _id: data._id,
+        username: data.username,
+        email: data.email,
+        role: data.role,
+        onboardingCompleted: data.onboardingCompleted,
+        preferences: data.preferences,
+      };
       setUser(u);
       try { localStorage.setItem('blverse_user', JSON.stringify(u)); } catch {}
       return { error: null, message: data.message };
@@ -64,7 +71,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signIn = async (email: string, password: string) => {
     try {
       const data = await loginUser({ email, password });
-      const u: AuthUser = { _id: data._id, username: data.username, email: data.email, role: data.role };
+      const u: AuthUser = {
+        _id: data._id,
+        username: data.username,
+        email: data.email,
+        role: data.role,
+        onboardingCompleted: data.onboardingCompleted,
+        preferences: data.preferences,
+      };
       setUser(u);
       try { localStorage.setItem('blverse_user', JSON.stringify(u)); } catch {}
       return { error: null };
