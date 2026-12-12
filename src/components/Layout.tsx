@@ -283,6 +283,11 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
                   )}
                 </div>
                 <span className="font-medium">{item.label}</span>
+                {item.label === 'BL AI' && (
+                  <span className="ml-auto text-[10px] bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-bold uppercase">
+                    Soon
+                  </span>
+                )}
                 {item.label === 'Messages' && unread > 0 && (
                   <span className="ml-auto text-[11px] bg-red-500 text-white px-2 py-0.5 rounded-full font-semibold">
                     {unread > 99 ? '99+' : unread}
