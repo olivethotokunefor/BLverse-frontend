@@ -17,6 +17,15 @@ export async function getAiChatSession(): Promise<{ messages: AiChatMessage[] }>
   return apiRequest('/ai-chat', { method: 'GET' });
 }
 
+export async function askAiChat(
+  message: string
+): Promise<{ messages: AiChatMessage[]; assistantMessage: AiChatMessage }> {
+  return apiRequest('/ai-chat/ask', {
+    method: 'POST',
+    body: JSON.stringify({ message }),
+  });
+}
+
 export async function appendAiChatMessage(message: AiChatMessage): Promise<{ messages: AiChatMessage[] }> {
   return apiRequest('/ai-chat/messages', {
     method: 'POST',

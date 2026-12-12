@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Layout from '../components/Layout';
 import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -22,11 +22,45 @@ export default function WorkRead() {
   const [chapter, setChapter] = useState<WorkChapter | null>(null);
   const [loading, setLoading] = useState(true);
   const [chaptersMeta, setChaptersMeta] = useState<Array<Pick<WorkChapter, 'number' | 'title' | 'words'>>>([]);
-  const [fontSize, setFontSize] = useState<number>(16);
-  const [fontFamily, setFontFamily] = useState<'serif' | 'georgia' | 'system'>('serif');
-  const [lineHeight, setLineHeight] = useState<number>(1.75);
-  const [theme, setTheme] = useState<'light' | 'sepia' | 'dim' | 'dark'>('light');
-  const [dropCaps, setDropCaps] = useState(false);
+  const [fontSize, setFontSize] = useState<number>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('blverse_reader_prefs') || '{}');
+      return typeof saved.fontSize === 'number' ? saved.fontSize : 16;
+    } catch { return 16; }
+  });
+  const [fontFamily, setFontFamily] = useState<'serif' | 'georgia' | 'system'>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('blverse_reader_prefs') || '{}');
+      return saved.fontFamily === 'georgia' || saved.fontFamily === 'system' ? saved.fontFamily : 'serif';
+    } catch { return 'serif'; }
+  });
+  const [lineHeight, setLineHeight] = useState<number>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('blverse_reader_prefs') || '{}');
+      return typeof saved.lineHeight === 'number' ? saved.lineHeight : 1.75;
+    } catch { return 1.75; }
+  });
+  const [theme, setTheme] = useState<'light' | 'sepia' | 'dim' | 'dark'>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('blverse_reader_prefs') || '{}');
+      return ['light', 'sepia', 'dim', 'dark'].includes(saved.theme) ? saved.theme : 'light';
+    } catch { return 'light'; }
+  });
+  const [dropCaps, setDropCaps] = useState<boolean>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('blverse_reader_prefs') || '{}');
+      return !!saved.dropCaps;
+    } catch { return false; }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'blverse_reader_prefs',
+        JSON.stringify({ fontSize, fontFamily, lineHeight, theme, dropCaps })
+      );
+    } catch {}
+  }, [fontSize, fontFamily, lineHeight, theme, dropCaps]);
   const [showSettings, setShowSettings] = useState(false);
   const [showChapterList, setShowChapterList] = useState(false);
   const [readerMode, setReaderMode] = useState(false);

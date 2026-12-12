@@ -1,307 +1,373 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Send, Bot, User, Play } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Heart, Plus, Search, Trophy, Sparkles, X, Film } from 'lucide-react';
 import Layout from '../components/Layout';
-import { useNavigate } from 'react-router-dom';
-import { searchBLDramas, type TmdbTvResult } from '../api/tmbd';
-import { hasGemini, answerWithGemini, recommendTitlesWithGemini } from '../api/gemini';
-import { appendAiChatMessage, getAiChatSession } from '../api/aiChat';
-
-type ChatMessage = {
-  role: 'user' | 'assistant';
-  content: string;
-  results?: TmdbTvResult[];
-};
-
-const WELCOME = `Hi! I’m your BL recommender. Ask me for suggestions (e.g. "Thai school BL", "enemies to lovers", "college romance") or any questions about boys’ love and gay shows.`;
+import { createShip, fetchShips, voteShip, type Ship } from '../api/ships';
+import { resolveMediaUrl } from '../utils/media';
 
 export default function Ships() {
-  const navigate = useNavigate();
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: 'assistant', content: WELCOME },
-  ]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
 
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const data = await getAiChatSession();
-        if (!mounted) return;
-        if (Array.isArray(data?.messages) && data.messages.length > 0) {
-          const restored: ChatMessage[] = data.messages.map((m: any) => ({
-            role: m.role === 'assistant' ? 'assistant' : 'user',
-            content: typeof m.content === 'string' ? m.content : '',
-            results: Array.isArray(m.results) ? m.results : undefined,
-          }));
-          setMessages(restored);
-        }
-      } catch {
-        // ignore; user might not be logged in yet or backend not reachable
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const [ships, setShips] = useState<Ship[]>([]);
+  const [query, setQuery] = useState(initialQuery);
+  const [loading, setLoading] = useState(true);
+  const [votingId, setVotingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const cleanAssistantText = (text: string) => {
-    const t = String(text || '')
-      .replace(/^\s*["“”]|["“”]\s*$/g, '')
-      .replace(/\r\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim();
-    return t;
-  };
+  // Nominate Modal
+  const [showCreate, setShowCreate] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newDrama, setNewDrama] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [newImage, setNewImage] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
-  const contextText = (nextUserMessage?: string) => {
-    const tail = nextUserMessage ? [...messages, { role: 'user' as const, content: nextUserMessage }] : messages;
-    return tail.slice(-10).map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.content}`).join('\n');
-  };
-
-  const lookupTitlesOnTmdb = async (titles: string[]) => {
-    const settled = await Promise.allSettled(
-      titles.map(async (t) => {
-        const data = await searchBLDramas(t, { fallbackDiscover: false });
-        const list = (data.results || []).filter(isGayShow);
-        return list[0] || null;
-      })
-    );
-    const merged: TmdbTvResult[] = [];
-    const seen = new Set<number>();
-    for (const r of settled) {
-      if (r.status !== 'fulfilled') continue;
-      const item = r.value;
-      if (!item) continue;
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      merged.push(item);
-    }
-    return merged;
-  };
-
-  const handleAsk = async () => {
-    const q = input.trim();
-    if (!q) return;
-    setInput('');
-    setMessages((m) => [...m, { role: 'user', content: q }]);
-    try { await appendAiChatMessage({ role: 'user', content: q }); } catch {}
-
+  const loadShips = async (q: string) => {
     setLoading(true);
+    setError(null);
     try {
-      const useGemini = hasGemini();
-      const intent = inferIntent(q);
-      if (intent.type === 'recommend') {
-        if (useGemini) {
-          const rec = await recommendTitlesWithGemini(q, contextText());
-          const titles = (rec.titles || []).map((t) => t.title).filter(Boolean).slice(0, 8);
-          const results = (await lookupTitlesOnTmdb(titles)).slice(0, 8);
-
-          const baseMsg = rec.message ? cleanAssistantText(rec.message) : `Here are some gay/BL picks based on what you described:`;
-          const reply = results.length > 0
-            ? baseMsg
-            : `I have some recommendations in mind, but I couldn’t match them on TMDB. Try adding a country (Thai/Korean/Japanese) or a known title for a better match.`;
-
-          setMessages((m) => [...m, { role: 'assistant', content: reply, results }]);
-          try { await appendAiChatMessage({ role: 'assistant', content: reply, results }); } catch {}
-        } else {
-          const data = await searchBLDramas(intent.query || q);
-          const filtered: TmdbTvResult[] = (data.results || []).filter(isGayShow);
-          const results: TmdbTvResult[] = filtered.slice(0, 8);
-          const reply = results.length > 0
-            ? `Here are some gay/BL picks:`
-            : `I couldn’t find gay/BL titles for that query on TMDB. Try adding a country (Thai/Korean/Japanese), a trope (enemies to lovers), or a specific title to match.`;
-          setMessages((m) => [...m, { role: 'assistant', content: reply, results }]);
-          try { await appendAiChatMessage({ role: 'assistant', content: reply, results }); } catch {}
-        }
-      } else {
-        const answer = useGemini ? await answerWithGemini(q, contextText()) : answerFAQ(q);
-        const cleaned = cleanAssistantText(answer);
-        setMessages((m) => [...m, { role: 'assistant', content: cleaned }]);
-        try { await appendAiChatMessage({ role: 'assistant', content: cleaned }); } catch {}
-      }
-    } catch (e) {
-      // Fallback to heuristics if Gemini fails
-      try {
-        const msg = String((e as any)?.message || '');
-        const isRateLimited = msg.includes('429') || msg.toLowerCase().includes('too many requests');
-        if (isRateLimited) {
-          const reply = 'I’m getting rate-limited by Gemini right now. Please wait a minute and try again.';
-          setMessages((m) => [...m, { role: 'assistant', content: reply }]);
-          try { await appendAiChatMessage({ role: 'assistant', content: reply }); } catch {}
-          return;
-        }
-        const intent = inferIntent(q);
-        if (intent.type === 'recommend') {
-          const data = await searchBLDramas(intent.query || q);
-          const filtered: TmdbTvResult[] = (data.results || []).filter(isGayShow);
-          const results: TmdbTvResult[] = filtered.slice(0, 8);
-          const reply = results.length > 0
-            ? `Here are some BL picks${intent.tag ? ` for ${intent.tag}` : ''}:`
-            : `I couldn’t find gay/BL titles for that query on TMDB. Try adding a country (Thai/Korean/Japanese), a trope (enemies to lovers), or a specific title to match.`;
-          setMessages((m) => [...m, { role: 'assistant', content: reply, results }]);
-          try { await appendAiChatMessage({ role: 'assistant', content: reply, results }); } catch {}
-        } else {
-          const answer = answerFAQ(q);
-          const cleaned = cleanAssistantText(answer);
-          setMessages((m) => [...m, { role: 'assistant', content: cleaned }]);
-          try { await appendAiChatMessage({ role: 'assistant', content: cleaned }); } catch {}
-        }
-      } catch {
-        setMessages((m) => [...m, { role: 'assistant', content: 'Sorry, I had trouble fetching results. Please try again.' }]);
-      }
+      const list = await fetchShips({ limit: 50, q: q.trim() || undefined });
+      setShips(list);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load ships leaderboard.');
     } finally {
       setLoading(false);
     }
   };
 
-  const suggestions = useMemo(
-    () => ['thai school', 'college romance', 'office', 'friends to lovers', 'enemies to lovers', '2023', 'historical'],
-    []
-  );
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadShips(query);
+    }, 200);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  const handleSearchChange = (val: string) => {
+    setQuery(val);
+    if (val.trim()) setSearchParams({ q: val.trim() }, { replace: true });
+    else setSearchParams({}, { replace: true });
+  };
+
+  const handleVote = async (ship: Ship) => {
+    if (votingId) return;
+    const prevVoted = !!ship.votedByMe;
+    const prevCount = ship.votesCount;
+
+    setShips((list) =>
+      list.map((s) =>
+        s._id === ship._id
+          ? {
+              ...s,
+              votedByMe: !prevVoted,
+              votesCount: Math.max(0, prevCount + (prevVoted ? -1 : 1)),
+            }
+          : s
+      )
+    );
+
+    try {
+      setVotingId(ship._id);
+      const updated = await voteShip(ship._id);
+      setShips((list) =>
+        list
+          .map((s) => (s._id === updated._id ? updated : s))
+          .sort((a, b) => b.votesCount - a.votesCount)
+      );
+    } catch {
+      setShips((list) =>
+        list.map((s) =>
+          s._id === ship._id ? { ...s, votedByMe: prevVoted, votesCount: prevCount } : s
+        )
+      );
+    } finally {
+      setVotingId(null);
+    }
+  };
+
+  const handleNominate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    try {
+      setCreating(true);
+      setCreateError(null);
+      const created = await createShip({
+        name: newName.trim(),
+        drama: newDrama.trim(),
+        description: newDesc.trim(),
+        imageUrl: newImage.trim(),
+      });
+      setShips((prev) => [created, ...prev].sort((a, b) => b.votesCount - a.votesCount));
+      setNewName('');
+      setNewDrama('');
+      setNewDesc('');
+      setNewImage('');
+      setShowCreate(false);
+    } catch (err: any) {
+      setCreateError(err?.message || 'Could not nominate ship.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const medalForRank = (index: number) => {
+    if (index === 0) return { label: '🥇 #1', cls: 'bg-amber-400 text-amber-950' };
+    if (index === 1) return { label: '🥈 #2', cls: 'bg-slate-200 text-slate-800' };
+    if (index === 2) return { label: '🥉 #3', cls: 'bg-orange-200 text-orange-900' };
+    return { label: `#${index + 1}`, cls: 'bg-purple-50 text-purple-700' };
+  };
 
   return (
     <Layout>
-      <div className="max-w-5xl mx-auto space-y-6">
-        <div className="text-center space-y-2">
-          <h1 className="text-4xl md:text-5xl font-bold bg-gradient-to-r from-pink-600 to-red-500 bg-clip-text text-transparent">BL Recommender & Q&A</h1>
-          <p className="text-gray-600">Get tailored BL show ideas and answers to your questions.</p>
-        </div>
-
-        <div className="bg-white rounded-3xl shadow-lg border border-pink-100 overflow-hidden">
-          <div className="h-[60vh] overflow-y-auto p-4 md:p-6 space-y-4">
-            {messages.map((msg, idx) => (
-              <div key={idx} className={`flex ${msg.role === 'assistant' ? 'justify-start' : 'justify-end'}`}>
-                <div className={`max-w-[85%] md:max-w-[70%] rounded-2xl p-4 space-y-3 ${msg.role === 'assistant' ? 'bg-pink-50 text-gray-800' : 'bg-pink-600 text-white'}`}>
-                  <div className="flex items-center gap-2 text-sm opacity-80">
-                    {msg.role === 'assistant' ? <Bot size={16} /> : <User size={16} />}
-                    <span>{msg.role === 'assistant' ? 'Assistant' : 'You'}</span>
-                  </div>
-                  <div className="whitespace-pre-wrap">
-                    {msg.content}
-                  </div>
-                  {msg.results && msg.results.length > 0 && (
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      {msg.results.map((r) => {
-                        const poster = r.poster_path ? `https://image.tmdb.org/t/p/w500${r.poster_path}` : null;
-                        const title = r.name || r.original_name || 'Untitled';
-                        const year = r.first_air_date ? new Date(r.first_air_date).getFullYear() : '';
-                        return (
-                          <div key={r.id} className="flex gap-3 p-3 rounded-xl border border-pink-100 bg-white">
-                            {poster && (
-                              <img src={poster} alt={title} className="w-20 h-28 rounded-lg object-cover" />
-                            )}
-                            <div className="flex-1">
-                              <div className="font-semibold text-gray-800 line-clamp-2">{title}</div>
-                              <div className="text-xs text-gray-500 mb-2">{year}</div>
-                              <button
-                                onClick={() => navigate(`/bldb/${r.id}`)}
-                                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm bg-pink-600 text-white hover:bg-pink-700"
-                              >
-                                <Play size={14} /> View
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-
-            {loading && (
-              <div className="flex justify-start">
-                <div className="rounded-2xl p-4 bg-pink-50 text-gray-800">
-                  Thinking...
-                </div>
-              </div>
-            )}
+      <div className="max-w-5xl mx-auto space-y-8 pb-12">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-100 text-pink-700 text-xs font-bold mb-2">
+              <Trophy size={13} /> Fandom Rankings
+            </div>
+            <h1 className="text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-pink-600 via-purple-600 to-indigo-600 bg-clip-text text-transparent">
+              BL Ships & Couple Leaderboard
+            </h1>
+            <p className="text-sm text-gray-600 mt-1">
+              Vote for your favorite pairings (1 vote per ship) or nominate a new couple!
+            </p>
           </div>
 
-          <div className="border-t border-pink-100 p-3 md:p-4">
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleAsk(); }}
-                placeholder={`Ask for BL recs or info... try ${suggestions.map((s) => '“' + s + '”').slice(0,3).join(', ')}...`}
-                className="flex-1 rounded-full border border-pink-200 px-4 py-3 outline-none focus:ring-2 focus:ring-pink-400"
-              />
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-pink-500 via-purple-600 to-indigo-500 text-white text-sm font-bold shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition self-start md:self-auto"
+          >
+            <Plus size={16} /> Nominate a Ship
+          </button>
+        </div>
+
+        {/* Search Bar */}
+        <div className="relative max-w-xl">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            placeholder="Search ships, pairings, or dramas (e.g. KinnPorsche, PatPran)..."
+            className="w-full pl-11 pr-10 py-3 rounded-2xl bg-white border border-purple-100 shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => handleSearchChange('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-gray-400 hover:text-gray-700"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        {/* Content */}
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-20 space-y-3">
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-pink-500" />
+            <p className="text-sm text-gray-500">Loading ships...</p>
+          </div>
+        ) : error ? (
+          <div className="p-6 rounded-2xl bg-rose-50 border border-rose-200 text-center text-rose-700 text-sm">
+            {error}
+          </div>
+        ) : ships.length === 0 ? (
+          <div className="text-center py-16 bg-white rounded-3xl border border-purple-50 shadow-sm space-y-3">
+            <Heart size={40} className="mx-auto text-pink-400" />
+            <p className="text-gray-800 font-bold text-lg">
+              {query ? `No ships matching "${query}"` : 'No ships nominated yet'}
+            </p>
+            <p className="text-xs text-gray-500">Be the first to nominate your favorite BL couple!</p>
+            <button
+              type="button"
+              onClick={() => {
+                setNewName(query);
+                setShowCreate(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-pink-600 text-white text-xs font-bold shadow hover:bg-pink-700"
+            >
+              <Sparkles size={14} /> Nominate {query || 'a Ship'}
+            </button>
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {ships.map((ship, idx) => {
+              const rank = medalForRank(idx);
+              const voted = !!ship.votedByMe;
+              return (
+                <div
+                  key={ship._id}
+                  className="bg-white rounded-3xl border border-purple-100 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col"
+                >
+                  <div className="h-44 bg-gradient-to-br from-pink-100 via-purple-100 to-indigo-100 relative overflow-hidden">
+                    {ship.imageUrl ? (
+                      <img
+                        src={resolveMediaUrl(ship.imageUrl)}
+                        alt={ship.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <Heart size={48} className="text-pink-400/50" fill="currentColor" />
+                      </div>
+                    )}
+                    <span
+                      className={`absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-extrabold shadow ${rank.cls}`}
+                    >
+                      {rank.label}
+                    </span>
+                  </div>
+
+                  <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                    <div className="space-y-1.5">
+                      <h3 className="text-lg font-extrabold text-gray-900">{ship.name}</h3>
+                      {ship.drama && (
+                        <div className="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 bg-purple-50 px-2.5 py-0.5 rounded-full">
+                          <Film size={11} /> {ship.drama}
+                        </div>
+                      )}
+                      {ship.description && (
+                        <p className="text-xs text-gray-600 line-clamp-3 leading-relaxed pt-1">
+                          {ship.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                      <div className="text-sm font-bold text-gray-800">
+                        {ship.votesCount.toLocaleString()}{' '}
+                        <span className="text-xs font-normal text-gray-500">
+                          {ship.votesCount === 1 ? 'vote' : 'votes'}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={votingId === ship._id}
+                        onClick={() => void handleVote(ship)}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                          voted
+                            ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md'
+                            : 'bg-pink-50 text-pink-700 hover:bg-pink-100 border border-pink-200'
+                        }`}
+                      >
+                        <Heart size={14} fill={voted ? 'currentColor' : 'none'} />
+                        {voted ? 'Voted' : 'Vote'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Nominate Modal */}
+      {showCreate && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setShowCreate(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-gray-900">Nominate a BL Ship</h2>
               <button
-                onClick={handleAsk}
-                disabled={loading}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-gradient-to-r from-pink-600 to-red-500 text-white font-semibold shadow hover:shadow-md disabled:opacity-60"
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="p-1 rounded-full text-gray-400 hover:bg-gray-100"
               >
-                <Send size={18} />
-                Send
+                <X size={18} />
               </button>
             </div>
+
+            {createError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                {createError}
+              </div>
+            )}
+
+            <form onSubmit={handleNominate} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Couple / Ship Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g. PatPran, KinnPorsche, Sangwoo × Jaeyoung"
+                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Series / Drama
+                </label>
+                <input
+                  type="text"
+                  value={newDrama}
+                  onChange={(e) => setNewDrama(e.target.value)}
+                  placeholder="e.g. Bad Buddy, Semantic Error"
+                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Why do you ship them?
+                </label>
+                <textarea
+                  rows={3}
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder="Best rooftop kiss, unmatched chemistry..."
+                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Image URL (Optional)
+                </label>
+                <input
+                  type="url"
+                  value={newImage}
+                  onChange={(e) => setNewImage(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreate(false)}
+                  className="px-4 py-2 rounded-full border border-gray-200 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating || !newName.trim()}
+                  className="px-6 py-2 rounded-full bg-gradient-to-r from-pink-500 to-purple-600 text-white text-xs font-bold shadow hover:shadow-md disabled:opacity-60"
+                >
+                  {creating ? 'Submitting...' : 'Submit Ship'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-      </div>
+      )}
     </Layout>
   );
-}
-
-function inferIntent(q: string): { type: 'recommend' | 'chat'; query?: string; tag?: string } {
-  const low = q.toLowerCase();
-  const recKeywords = ['recommend', 'suggest', 'list', 'find', 'show me', 'what should i watch', 'what can i watch', 'what are some', 'similar to'];
-  const isRec = recKeywords.some((k) => low.includes(k));
-  const tags = [
-    { key: 'thai', tag: 'Thai' },
-    { key: 'korean', tag: 'Korean' },
-    { key: 'japanese', tag: 'Japanese' },
-    { key: 'chinese', tag: 'Chinese' },
-    { key: 'taiwan', tag: 'Taiwanese' },
-    { key: 'college', tag: 'college' },
-    { key: 'school', tag: 'school' },
-    { key: 'office', tag: 'office' },
-    { key: 'historical', tag: 'historical' },
-    { key: 'enemies', tag: 'enemies to lovers' },
-    { key: 'friends', tag: 'friends to lovers' },
-  ];
-  const hit = tags.find((t) => low.includes(t.key));
-  const yearMatch = low.match(/\b(20\d{2}|19\d{2})\b/);
-  const extras = [hit?.tag, yearMatch?.[1]].filter(Boolean).join(' ');
-  return isRec ? { type: 'recommend', query: extras || q, tag: extras } : { type: 'chat' };
-}
-
-function answerFAQ(q: string): string {
-  const low = q.toLowerCase();
-  if (/(what is|define).*bl|boys'? love/.test(low)) {
-    return "BL (Boys’ Love) refers to media focusing on romantic relationships between male characters. It spans multiple countries (Thai, Japanese, Korean, Chinese, Taiwanese, etc.) and covers many genres (school, office, historical, fantasy).";
-  }
-  if (/where.*watch|stream/.test(low)) {
-    return "Availability varies by region/platform. Common services include Viki, iQIYI, WeTV, GagaOOLala, and Netflix. Check regional watch providers on the show’s details page.";
-  }
-  if (/top|best|popular/.test(low)) {
-    return "Some widely loved BLs include: Semantic Error (KR), KinnPorsche (TH), Cherry Magic (JP), I Told Sunset About You (TH), Trapped (TW). Ask for a country/trope/year to get tailored picks!";
-  }
-  return "I can recommend BL shows—try asking by country (e.g., Thai), trope (e.g., enemies to lovers), setting (e.g., college), or year (e.g., 2023). You can also ask general questions about BL.";
-}
-
-function isGayShow(r: TmdbTvResult): boolean {
-  const title = `${r.name || ''} ${r.original_name || ''}`.toLowerCase();
-  const overview = `${r.overview || ''}`.toLowerCase();
-  const text = `${title} ${overview}`;
-
-  const positive = [
-    'boys love',
-    'boyslove',
-    'yaoi',
-    'lgbt',
-    'lgbtq',
-    'gay',
-    'same-sex',
-    'same sex',
-    'homosexual',
-    'queer',
-    'two men',
-    'male couple',
-  ];
-
-  return positive.some((k) => text.includes(k));
 }

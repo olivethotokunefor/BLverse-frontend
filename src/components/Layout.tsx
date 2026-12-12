@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { Menu, X, Search, Home, Users, Film, BookOpen, CalendarDays, Newspaper, MessageCircle, Star, LogOut, Bell } from 'lucide-react';
+import { Menu, X, Search, Home, Users, Film, BookOpen, CalendarDays, Newspaper, MessageCircle, Star, LogOut, Bell, Heart, Bot } from 'lucide-react';
 import { fetchConversations } from '../api/messages';
 import { connectSocket, onSocket, joinUserRoom } from '../realtime/socket';
 import { fetchNotifications, fetchUnreadNotificationsCount, markAllNotificationsRead, markNotificationsRead, type NotificationItem } from '../api/notifications';
@@ -26,6 +26,8 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
     { icon: Home, label: 'Home', path: '/home' },
     { icon: Users, label: 'Community', path: '/community' },
     { icon: Film, label: 'BLDB', path: '/bldb' },
+    { icon: Heart, label: 'Ships', path: '/ships' },
+    { icon: Bot, label: 'BL AI', path: '/recommender' },
     { icon: BookOpen, label: 'Fanfiction', path: '/fanfiction' },
     { icon: BookOpen, label: 'Currently Reading', path: '/currently-reading' },
     { icon: CalendarDays, label: 'BL Calendar', path: '/calendar' },

@@ -3,15 +3,30 @@ import { apiRequest } from './client';
 export type Ship = {
   _id: string;
   name: string;
+  drama?: string;
   description?: string;
   imageUrl?: string;
   votesCount: number;
-  moments?: { description: string }[];
-  fan_edits?: { title: string }[];
+  votedByMe?: boolean;
 };
 
-export async function fetchShips(limit = 50) {
-  return apiRequest<Ship[]>(`/ships?limit=${limit}`);
+export async function fetchShips(params?: { limit?: number; q?: string }) {
+  const qs = new URLSearchParams();
+  qs.set('limit', String(params?.limit || 50));
+  if (params?.q) qs.set('q', params.q);
+  return apiRequest<Ship[]>(`/ships?${qs.toString()}`);
+}
+
+export async function createShip(payload: {
+  name: string;
+  drama?: string;
+  description?: string;
+  imageUrl?: string;
+}) {
+  return apiRequest<Ship>('/ships', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function voteShip(id: string) {

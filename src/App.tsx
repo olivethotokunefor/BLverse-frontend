@@ -24,6 +24,8 @@ import DatabaseSetup from './pages/DatabaseSetup';
 import VerifyEmailPage from './pages/VerifyEmailPage';
 import CurrentlyReading from './pages/CurrentlyReading';
 import BLCalendar from './pages/BLCalendar';
+import Ships from './pages/Ships';
+import BLRecommender from './pages/BLRecommender';
 
 function LoadingSplash() {
   return (
@@ -141,7 +143,23 @@ function App() {
             path="/ships"
             element={
               <ProtectedRoute>
-                <Navigate to="/calendar" replace />
+                <Ships />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/recommender"
+            element={
+              <ProtectedRoute>
+                <BLRecommender />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ai-chat"
+            element={
+              <ProtectedRoute>
+                <BLRecommender />
               </ProtectedRoute>
             }
           />

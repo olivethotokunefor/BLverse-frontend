@@ -10,6 +10,14 @@ const images = [
   "https://i.pinimg.com/1200x/dc/29/83/dc2983284a2198c02233ec3b7b8152da.jpg"
 ];
 
+const FLOATING_HEARTS = Array.from({ length: 20 }, (_, i) => ({
+  left: `${(i * 37 + 13) % 95}%`,
+  top: `${(i * 53 + 7) % 92}%`,
+  delay: `${(i % 5) * 0.9}s`,
+  duration: `${5 + (i % 5)}s`,
+  size: 20 + (i % 4) * 5,
+}));
+
 export default function Landing() {
   const navigate = useNavigate();
   const [index, setIndex] = useState(0);
@@ -44,19 +52,19 @@ export default function Landing() {
 
       {/* FLOATING HEARTS */}
       <div className="absolute inset-0 overflow-hidden z-10">
-        {[...Array(20)].map((_, i) => (
+        {FLOATING_HEARTS.map((h, i) => (
           <div
             key={i}
             className="absolute animate-float"
             style={{
-              left: `${Math.random() * 100}%`,
-              top: `${Math.random() * 100}%`,
-              animationDelay: `${Math.random() * 5}s`,
-              animationDuration: `${5 + Math.random() * 5}s`,
+              left: h.left,
+              top: h.top,
+              animationDelay: h.delay,
+              animationDuration: h.duration,
             }}
           >
             <Heart
-              size={20 + Math.random() * 20}
+              size={h.size}
               className="text-white opacity-30"
               fill="currentColor"
             />
