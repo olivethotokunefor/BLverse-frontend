@@ -4,17 +4,21 @@ import {
   BookmarkCheck,
   BookOpen,
   Film,
+  Flag,
   Heart,
   MapPin,
   MessageCircle,
   Pencil,
+  ShieldBan,
   UserCheck,
   UserPlus,
   X,
 } from 'lucide-react';
 import Layout from '../components/Layout';
+import ReportModal from '../components/ReportModal';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchUserById, toggleFollowUser, updateCurrentUserProfile } from '../api/users';
+import { toggleBlockUser } from '../api/moderation';
 import { trackProfileView } from '../api/notifications';
 import {
   createComment as createPostComment,
@@ -49,6 +53,7 @@ type ViewProfile = {
   followersCount: number;
   followingCount: number;
   isFollowing: boolean;
+  isBlockedByMe: boolean;
   preferences?: {
     favoriteCountries?: string[];
     favoriteGenres?: string[];
@@ -80,6 +85,8 @@ export default function ProfilePage() {
   const [commentText, setCommentText] = useState('');
   const [liking, setLiking] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
+  const [blockLoading, setBlockLoading] = useState(false);
+  const [reportUserOpen, setReportUserOpen] = useState(false);
 
   const fetchProfile = async (targetUserId: string) => {
     setLoading(true);
@@ -98,6 +105,7 @@ export default function ProfilePage() {
         followersCount: data.followersCount ?? 0,
         followingCount: data.followingCount ?? 0,
         isFollowing: !!data.isFollowing,
+        isBlockedByMe: !!data.isBlockedByMe,
         preferences: data.preferences,
         created_at: data.createdAt || new Date().toISOString(),
       };
@@ -320,6 +328,14 @@ export default function ProfilePage() {
     <Layout>
       <div className="max-w-4xl mx-auto space-y-6 pb-12">
         {/* Instagram-Style Profile Header */}
+        <ReportModal
+          open={reportUserOpen}
+          onClose={() => setReportUserOpen(false)}
+          targetType="user"
+          targetId={profile.id}
+          targetOwner={profile.id}
+          targetLabel={`@${profile.username}`}
+        />
         <section className="bg-white border border-gray-200 rounded-xl p-5 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-start gap-6">
             <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border border-gray-200 bg-gray-900 text-white flex items-center justify-center text-3xl font-bold overflow-hidden shrink-0">
@@ -352,17 +368,61 @@ export default function ProfilePage() {
                     </Button>
                   ) : (
                     <>
+                      {!profile.isBlockedByMe && (
+                        <>
+                          <Button
+                            variant={profile.isFollowing ? 'outline' : 'primary'}
+                            size="sm"
+                            onClick={() => void handleToggleFollow()}
+                            disabled={followLoading}
+                          >
+                            {profile.isFollowing ? <UserCheck size={15} /> : <UserPlus size={15} />}
+                            {profile.isFollowing ? 'Following' : 'Follow'}
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={handleMessage}>
+                            <MessageCircle size={15} /> Message
+                          </Button>
+                        </>
+                      )}
                       <Button
-                        variant={profile.isFollowing ? 'outline' : 'primary'}
+                        variant={profile.isBlockedByMe ? 'danger' : 'outline'}
                         size="sm"
-                        onClick={() => void handleToggleFollow()}
-                        disabled={followLoading}
+                        disabled={blockLoading}
+                        onClick={async () => {
+                          if (!profile || blockLoading) return;
+                          try {
+                            setBlockLoading(true);
+                            const res = await toggleBlockUser(profile.id);
+                            setProfile((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    isBlockedByMe: res.blocked,
+                                    isFollowing: res.blocked ? false : prev.isFollowing,
+                                    followersCount:
+                                      res.blocked && prev.isFollowing
+                                        ? Math.max(0, prev.followersCount - 1)
+                                        : prev.followersCount,
+                                  }
+                                : prev
+                            );
+                          } catch {}
+                          finally {
+                            setBlockLoading(false);
+                          }
+                        }}
                       >
-                        {profile.isFollowing ? <UserCheck size={15} /> : <UserPlus size={15} />}
-                        {profile.isFollowing ? 'Following' : 'Follow'}
+                        <ShieldBan size={15} />
+                        {profile.isBlockedByMe ? 'Unblock' : 'Block'}
                       </Button>
-                      <Button variant="outline" size="sm" onClick={handleMessage}>
-                        <MessageCircle size={15} /> Message
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setReportUserOpen(true)}
+                        aria-label={`Report @${profile.username}`}
+                      >
+                        <Flag size={15} />
+                        Report
                       </Button>
                     </>
                   )}

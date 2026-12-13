@@ -1,10 +1,11 @@
 import type { FormEvent, KeyboardEventHandler } from 'react';
 import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Mail, Save, X } from 'lucide-react';
+import { ArrowLeft, Mail, Save, ShieldBan, X } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchUserById, sendTestWeeklyDigest, updateCurrentUserProfile } from '../api/users';
+import { listBlockedUsers, toggleBlockUser, type BlockedUserItem } from '../api/moderation';
 import { Button, EmptyState, ErrorState, Input, LoadingState, PageHeader, Textarea } from '../components/ui';
 
 type ProfileForm = {
@@ -100,6 +101,8 @@ export default function EditProfilePage() {
   const [success, setSuccess] = useState(false);
   const [digestSending, setDigestSending] = useState(false);
   const [digestStatus, setDigestStatus] = useState<string | null>(null);
+  const [blockedList, setBlockedList] = useState<BlockedUserItem[]>([]);
+  const [unblockingId, setUnblockingId] = useState<string | null>(null);
 
   const fetchProfileDirectly = async () => {
     if (!user) return;
@@ -117,6 +120,10 @@ export default function EditProfilePage() {
         favorite_ships: data.profile?.favoriteShips ?? [],
         weekly_digest: data.preferences?.weeklyDigest !== false,
       });
+      try {
+        const b = await listBlockedUsers();
+        setBlockedList(b.items || []);
+      } catch {}
     } catch {
       setError('Could not load your profile details.');
       setProfile(null);
@@ -325,6 +332,53 @@ export default function EditProfilePage() {
             </Button>
           </div>
         </form>
+
+        <section className="bg-white border border-gray-200 rounded-xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 border-b border-gray-200 pb-3">
+            <ShieldBan size={18} className="text-rose" />
+            <div>
+              <h2 className="text-base font-semibold text-gray-900">Blocked Accounts</h2>
+              <p className="text-xs text-gray-600">
+                Blocked members cannot message you and their posts are hidden from your feed.
+              </p>
+            </div>
+          </div>
+
+          {blockedList.length === 0 ? (
+            <p className="text-sm text-gray-500">You haven&apos;t blocked anyone.</p>
+          ) : (
+            <div className="divide-y divide-gray-200">
+              {blockedList.map((b) => (
+                <div key={b._id} className="py-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-gray-900">
+                      {b.profile?.fullName || b.username}
+                    </div>
+                    <div className="text-xs text-gray-500">@{b.username}</div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={unblockingId === b._id}
+                    onClick={async () => {
+                      try {
+                        setUnblockingId(b._id);
+                        await toggleBlockUser(b._id);
+                        setBlockedList((prev) => prev.filter((item) => item._id !== b._id));
+                      } catch {}
+                      finally {
+                        setUnblockingId(null);
+                      }
+                    }}
+                  >
+                    {unblockingId === b._id ? 'Unblocking...' : 'Unblock'}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </Layout>
   );

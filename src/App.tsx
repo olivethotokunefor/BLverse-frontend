@@ -1,37 +1,38 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import type { ReactNode } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
-import DramaDetails from './pages/DramaDetails';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import Home from './pages/Home';
-import Community from './pages/Community';
-import BLDB from './pages/BLDB';
-import WorksList from './pages/WorksList';
-import WorkOverview from './pages/WorkOverview';
-import WorkRead from './pages/WorkRead';
-import WorksCreate from './pages/WorksCreate';
-import News from './pages/News';
-import EditorsPicks from './pages/EditorsPicks';
-import ProfilePage from './pages/ProfilePage';
-import EditProfilePage from './pages/EditProfilePage';
-import MessagesInbox from './pages/MessagesInbox';
-import ChatPage from './pages/ChatPage';
-import ChatInfoPage from './pages/ChatInfoPage';
-import UserSearchPage from './pages/UserSearchPage';
-import DatabaseSetup from './pages/DatabaseSetup';
-import VerifyEmailPage from './pages/VerifyEmailPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import CurrentlyReading from './pages/CurrentlyReading';
-import BLCalendar from './pages/BLCalendar';
-import Ships from './pages/Ships';
-import BLRecommender from './pages/BLRecommender';
-import Watchlist from './pages/Watchlist';
-import BLBingo from './pages/BLBingo';
-import WatchParty from './pages/WatchParty';
+
+const DramaDetails = lazy(() => import('./pages/DramaDetails'));
+const Community = lazy(() => import('./pages/Community'));
+const BLDB = lazy(() => import('./pages/BLDB'));
+const WorksList = lazy(() => import('./pages/WorksList'));
+const WorkOverview = lazy(() => import('./pages/WorkOverview'));
+const WorkRead = lazy(() => import('./pages/WorkRead'));
+const WorksCreate = lazy(() => import('./pages/WorksCreate'));
+const News = lazy(() => import('./pages/News'));
+const EditorsPicks = lazy(() => import('./pages/EditorsPicks'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const EditProfilePage = lazy(() => import('./pages/EditProfilePage'));
+const MessagesInbox = lazy(() => import('./pages/MessagesInbox'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
+const ChatInfoPage = lazy(() => import('./pages/ChatInfoPage'));
+const UserSearchPage = lazy(() => import('./pages/UserSearchPage'));
+const DatabaseSetup = lazy(() => import('./pages/DatabaseSetup'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const CurrentlyReading = lazy(() => import('./pages/CurrentlyReading'));
+const BLCalendar = lazy(() => import('./pages/BLCalendar'));
+const Ships = lazy(() => import('./pages/Ships'));
+const BLRecommender = lazy(() => import('./pages/BLRecommender'));
+const Watchlist = lazy(() => import('./pages/Watchlist'));
+const BLBingo = lazy(() => import('./pages/BLBingo'));
+const WatchParty = lazy(() => import('./pages/WatchParty'));
 
 function LoadingSplash() {
   return (
@@ -63,6 +64,7 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <Suspense fallback={<LoadingSplash />}>
         <Routes>
           <Route path="/" element={<AuthGateLanding />} />
           <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
@@ -299,6 +301,7 @@ function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

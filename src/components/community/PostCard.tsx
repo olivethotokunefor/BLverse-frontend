@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, Heart, MessageCircle, Pencil, Send, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Flag, Heart, MessageCircle, Pencil, Send, Trash2 } from 'lucide-react';
 import type { CommunityPost, PostCategory } from '../../api/community';
 import { resolveMediaUrl } from '../../utils/media';
 import { POST_CATEGORIES, extractHashtags, getCategoryMeta, timeAgo } from './constants';
 import RichTextRenderer from './RichTextRenderer';
 import PollWidget from './PollWidget';
+import ReportModal from '../ReportModal';
 import { Button, Input, Textarea } from '../ui';
 
 type Props = {
@@ -43,6 +44,7 @@ export default function PostCard({
   const [editSpoilerLabel, setEditSpoilerLabel] = useState(post.spoilerLabel || '');
   const [saving, setSaving] = useState(false);
   const [spoilerRevealed, setSpoilerRevealed] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const isMine = !!(currentUserId && post.user && post.user._id === currentUserId);
   const catMeta = getCategoryMeta(post.category);
@@ -119,7 +121,7 @@ export default function PostCard({
           </div>
         </button>
 
-        {isMine && !editing && (
+        {isMine && !editing ? (
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -138,8 +140,27 @@ export default function PostCard({
               <Trash2 size={16} />
             </button>
           </div>
-        )}
+        ) : !isMine && !editing ? (
+          <button
+            type="button"
+            onClick={() => setReportOpen(true)}
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-rose shrink-0"
+            aria-label="Report post"
+            title="Report post"
+          >
+            <Flag size={16} />
+          </button>
+        ) : null}
       </div>
+
+      <ReportModal
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        targetType="post"
+        targetId={post._id}
+        targetOwner={post.user?._id}
+        targetLabel="post"
+      />
 
       {/* Edit Mode */}
       {editing ? (

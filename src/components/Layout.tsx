@@ -111,7 +111,7 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
         { icon: BookMarked, label: 'Currently Reading', path: '/currently-reading' },
         { icon: Search, label: 'Find Friends', path: '/search/users' },
         { icon: Settings, label: 'Edit Profile', path: '/settings/profile' },
-        { icon: Bot, label: 'AI Chat', path: '/recommender', tag: 'Soon' },
+        { icon: Bot, label: 'Mood Matcher', path: '/recommender' },
       ],
     },
   ];
@@ -137,7 +137,7 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
         { icon: BookMarked, label: 'Currently Reading', path: '/currently-reading' },
         { icon: Search, label: 'Find Friends', path: '/search/users' },
         { icon: Settings, label: 'Edit Profile', path: '/settings/profile' },
-        { icon: Bot, label: 'AI Chat', path: '/recommender', tag: 'Soon' },
+        { icon: Bot, label: 'Mood Matcher', path: '/recommender' },
       ],
     },
   ];
@@ -348,11 +348,6 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
                           {item.badge > 99 ? '99+' : item.badge}
                         </span>
                       )}
-                      {'tag' in item && item.tag && (
-                        <span className="px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-600 rounded-md">
-                          {item.tag}
-                        </span>
-                      )}
                     </button>
                   );
                 })}
@@ -525,11 +520,6 @@ export default function Layout({ children, hideHeader = false }: LayoutProps) {
                       >
                         <Icon size={18} className="shrink-0" />
                         <span className="flex-1 text-left truncate">{item.label}</span>
-                        {'tag' in item && item.tag && (
-                          <span className="px-2 py-0.5 text-xs font-medium bg-gray-100 rounded-md text-gray-600">
-                            {item.tag}
-                          </span>
-                        )}
                       </button>
                     );
                   })}

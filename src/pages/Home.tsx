@@ -141,12 +141,11 @@ const FEATURE_PAGES = [
   },
   {
     icon: Bot,
-    title: 'AI Chat Recommender',
+    title: 'Mood & Trope Matcher',
     description:
-      'Smart drama recommendations based on your mood and tropes.',
-    actionLabel: 'Preview',
+      'Pick a mood, country, or trope—or type what you want to watch—to get tailored drama picks excluding your Watchlist.',
+    actionLabel: 'Open Matcher',
     path: '/recommender',
-    badge: 'Coming soon',
   },
 ];
 
@@ -267,18 +266,11 @@ export default function Home() {
                     className="border border-gray-200 rounded-xl bg-white p-5 flex flex-col justify-between gap-4 hover:border-gray-300 transition-colors"
                   >
                     <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-9 h-9 rounded-lg bg-rose-tint text-rose inline-flex items-center justify-center shrink-0">
-                            <Icon size={18} />
-                          </span>
-                          <h3 className="text-base font-semibold text-gray-900">{item.title}</h3>
-                        </div>
-                        {item.badge && (
-                          <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs font-medium shrink-0">
-                            {item.badge}
-                          </span>
-                        )}
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-9 h-9 rounded-lg bg-rose-tint text-rose inline-flex items-center justify-center shrink-0">
+                          <Icon size={18} />
+                        </span>
+                        <h3 className="text-base font-semibold text-gray-900">{item.title}</h3>
                       </div>
                       <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
                         {item.description}

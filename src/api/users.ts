@@ -9,6 +9,7 @@ export type UserProfile = {
   followersCount?: number;
   followingCount?: number;
   isFollowing?: boolean;
+  isBlockedByMe?: boolean;
   createdAt?: string;
   preferences?: {
     favoriteCountries?: string[];
