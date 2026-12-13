@@ -1,17 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
-import { verifyEmail } from '../api/auth';
-import { Button } from '../components/ui';
+import { AlertCircle, CheckCircle2, Mail } from 'lucide-react';
+import { resendVerification, verifyEmail } from '../api/auth';
+import { useAuth } from '../contexts/AuthContext';
+import { Button, Input } from '../components/ui';
 
 export default function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { refreshProfile } = useAuth();
+
   const [status, setStatus] = useState<'pending' | 'success' | 'error'>('pending');
   const [message, setMessage] = useState('Verifying your email address...');
 
+  const [resendEmail, setResendEmail] = useState('');
+  const [resending, setResending] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<string | null>(null);
+
+  const attemptedTokenRef = useRef<string | null>(null);
+  const refreshProfileRef = useRef(refreshProfile);
+  refreshProfileRef.current = refreshProfile;
+
   useEffect(() => {
-    const token = searchParams.get('token');
+    const token = searchParams.get('token')?.trim() || '';
 
     if (!token) {
       setStatus('error');
@@ -19,18 +30,46 @@ export default function VerifyEmailPage() {
       return;
     }
 
+    // Prevent React StrictMode double-mount from hitting the endpoint twice
+    if (attemptedTokenRef.current === token) return;
+    attemptedTokenRef.current = token;
+
+    let timer: number | undefined;
+
     (async () => {
       try {
+        setStatus('pending');
+        setMessage('Verifying your email address...');
         const res = await verifyEmail(token);
+        await refreshProfileRef.current();
         setStatus('success');
         setMessage(res.message || 'Email verified. Taking you to BLverse...');
-        setTimeout(() => navigate('/home', { replace: true }), 2000);
+        timer = window.setTimeout(() => navigate('/home', { replace: true }), 1500);
       } catch (err: any) {
         setStatus('error');
         setMessage(err?.message || 'Verification failed. The link may be invalid or expired.');
       }
     })();
+
+    return () => {
+      if (timer) window.clearTimeout(timer);
+    };
   }, [searchParams, navigate]);
+
+  const handleResend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resendEmail.trim() || resending) return;
+    try {
+      setResending(true);
+      setResendFeedback(null);
+      const res = await resendVerification(resendEmail.trim());
+      setResendFeedback(res.message || 'Verification email sent. Check your inbox.');
+    } catch (err: any) {
+      setResendFeedback(err?.message || 'Could not resend verification email.');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const isSuccess = status === 'success';
   const isError = status === 'error';
@@ -70,13 +109,42 @@ export default function VerifyEmailPage() {
         </div>
 
         {isError && (
-          <div className="space-y-2.5">
-            <Button variant="primary" fullWidth onClick={() => navigate('/login')}>
-              Log in
-            </Button>
-            <Button variant="outline" fullWidth onClick={() => navigate('/signup')}>
-              Back to sign up
-            </Button>
+          <div className="space-y-4 text-left">
+            <form
+              onSubmit={handleResend}
+              className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-3"
+            >
+              <Input
+                label="Resend verification link"
+                type="email"
+                required
+                value={resendEmail}
+                onChange={(e) => setResendEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                fullWidth
+                size="sm"
+                disabled={resending || !resendEmail.trim()}
+              >
+                <Mail size={15} />
+                {resending ? 'Sending...' : 'Send new verification email'}
+              </Button>
+              {resendFeedback && (
+                <p className="text-xs text-gray-700">{resendFeedback}</p>
+              )}
+            </form>
+
+            <div className="space-y-2.5">
+              <Button variant="primary" fullWidth onClick={() => navigate('/login')}>
+                Log in
+              </Button>
+              <Button variant="outline" fullWidth onClick={() => navigate('/signup')}>
+                Back to sign up
+              </Button>
+            </div>
           </div>
         )}
 

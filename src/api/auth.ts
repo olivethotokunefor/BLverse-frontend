@@ -46,11 +46,23 @@ export async function fetchCurrentUser() {
 }
 
 export async function verifyEmail(token: string) {
-  const data = await apiRequest<{ message: string; token: string }>('/auth/verify-email', {
+  const data = await apiRequest<{
+    message: string;
+    token: string;
+    alreadyVerified?: boolean;
+    user?: AuthUser;
+  }>('/auth/verify-email', {
     method: 'POST',
     body: JSON.stringify({ token }),
   });
-  setAuthToken(data.token);
+  if (data.token) {
+    setAuthToken(data.token);
+  }
+  if (data.user) {
+    try {
+      localStorage.setItem('blverse_user', JSON.stringify(data.user));
+    } catch {}
+  }
   return data;
 }
 

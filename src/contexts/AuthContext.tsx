@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { fetchCurrentUser, loginUser, logoutUser, registerUser, type AuthUser } from '../api/auth';
 
@@ -93,7 +93,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try { localStorage.removeItem('blverse_user'); } catch {}
   };
 
-  const refreshProfile = async () => {
+  const refreshProfile = useCallback(async () => {
     try {
       const current = await fetchCurrentUser();
       setUser(current);
@@ -105,7 +105,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (error) {
       console.error('Failed to refresh user', error);
     }
-  };
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, loading, signUp, signIn, signOut, refreshProfile }}>
