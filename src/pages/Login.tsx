@@ -1,7 +1,9 @@
 import { useState, useEffect, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Mail } from 'lucide-react';
+import { resendVerification } from '../api/auth';
+import { ApiError } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { Button, Input } from '../components/ui';
 
@@ -10,6 +12,9 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [needsVerify, setNeedsVerify] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMsg, setResendMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { signIn, user } = useAuth();
@@ -24,10 +29,20 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setNeedsVerify(false);
+    setResendMsg('');
     setLoading(true);
     try {
       const { error } = await signIn(email, password);
-      if (error) setError(error.message || 'Could not log in. Check your email and password.');
+      if (error) {
+        setError(error.message || 'Could not log in. Check your email and password.');
+        if (
+          (error instanceof ApiError && error.data?.requiresVerification) ||
+          /verify your email/i.test(error.message || '')
+        ) {
+          setNeedsVerify(true);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unexpected error while logging in.');
     } finally {
@@ -68,9 +83,18 @@ export default function Login() {
             />
 
             <div className="space-y-1.5">
-              <label htmlFor={passwordId} className="block text-sm font-medium text-gray-800">
-                Password<span className="text-rose ml-0.5" aria-hidden="true">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor={passwordId} className="block text-sm font-medium text-gray-800">
+                  Password<span className="text-rose ml-0.5" aria-hidden="true">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => navigate('/forgot-password')}
+                  className="text-xs font-semibold text-rose hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative">
                 <input
                   id={passwordId}
@@ -96,9 +120,47 @@ export default function Login() {
             {error && (
               <div
                 role="alert"
-                className="p-3 border border-rose/30 bg-rose-tint rounded-lg text-sm font-medium text-rose"
+                className="p-3 border border-rose/30 bg-rose-tint rounded-lg text-sm font-medium text-rose space-y-2.5"
               >
-                {error}
+                <p>{error}</p>
+                {needsVerify && (
+                  <div className="space-y-2.5 pt-1">
+                    <div
+                      role="note"
+                      className="p-2.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 text-xs flex items-start gap-2"
+                    >
+                      <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-700" />
+                      <span>
+                        If you don&apos;t see the email in your inbox, check your <strong>Spam</strong> or <strong>Junk</strong> folder before resending.
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      fullWidth
+                      disabled={resending || !email.trim()}
+                      onClick={async () => {
+                        try {
+                          setResending(true);
+                          setResendMsg('');
+                          const res = await resendVerification(email.trim());
+                          setResendMsg(res.message || 'Verification email sent!');
+                        } catch (err: any) {
+                          setResendMsg(err?.message || 'Could not resend verification email.');
+                        } finally {
+                          setResending(false);
+                        }
+                      }}
+                    >
+                      <Mail size={14} />
+                      {resending ? 'Sending...' : 'Resend verification email'}
+                    </Button>
+                    {resendMsg && (
+                      <p className="text-xs text-gray-800">{resendMsg}</p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

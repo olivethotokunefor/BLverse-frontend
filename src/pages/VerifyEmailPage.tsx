@@ -135,6 +135,9 @@ export default function VerifyEmailPage() {
               {resendFeedback && (
                 <p className="text-xs text-gray-700">{resendFeedback}</p>
               )}
+              <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                Can&apos;t find it? Check your <strong>Spam</strong> or <strong>Junk</strong> folder and mark it as Not Spam.
+              </p>
             </form>
 
             <div className="space-y-2.5">

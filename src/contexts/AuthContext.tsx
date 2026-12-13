@@ -5,7 +5,11 @@ import { fetchCurrentUser, loginUser, logoutUser, registerUser, type AuthUser } 
 type AuthContextType = {
   user: AuthUser | null;
   loading: boolean;
-  signUp: (email: string, password: string, username: string) => Promise<{ error: Error | null; message?: string }>;
+  signUp: (
+    email: string,
+    password: string,
+    username: string
+  ) => Promise<{ error: Error | null; message?: string; requiresVerification?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -51,18 +55,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signUp = async (email: string, password: string, username: string) => {
     try {
       const data = await registerUser({ email, password, username });
-      // Backend returns token + user on register — log user in immediately
+      if (data.requiresVerification || !data.token || !data._id) {
+        return {
+          error: null,
+          requiresVerification: true,
+          message: data.message,
+        };
+      }
       const u: AuthUser = {
         _id: data._id,
-        username: data.username,
-        email: data.email,
-        role: data.role,
+        username: data.username || username,
+        email: data.email || email,
+        role: data.role || 'user',
         onboardingCompleted: data.onboardingCompleted,
         preferences: data.preferences,
       };
       setUser(u);
       try { localStorage.setItem('blverse_user', JSON.stringify(u)); } catch {}
-      return { error: null, message: data.message };
+      return { error: null, requiresVerification: false, message: data.message };
     } catch (error) {
       return { error: error as Error };
     }

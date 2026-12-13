@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Mail } from 'lucide-react';
+import { resendVerification } from '../api/auth';
 import { useAuth } from '../contexts/AuthContext';
 import { Button, Input } from '../components/ui';
 
@@ -15,6 +16,9 @@ export default function Signup() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMsg, setResendMsg] = useState('');
   const navigate = useNavigate();
   const { signUp } = useAuth();
 
@@ -32,12 +36,16 @@ export default function Signup() {
     }
 
     setLoading(true);
-    const { error } = await signUp(email, password, username);
+    const { error, requiresVerification } = await signUp(email, password, username);
     setLoading(false);
 
     if (error) {
       setError(error.message || 'Could not create your account. Please try again.');
+    } else if (requiresVerification) {
+      setNeedsVerification(true);
+      setSuccess(true);
     } else {
+      setNeedsVerification(false);
       setSuccess(true);
       setTimeout(() => {
         navigate('/home');
@@ -67,13 +75,72 @@ export default function Signup() {
           </div>
 
           {success ? (
-            <div className="py-6 text-center space-y-3">
-              <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-rose-tint text-rose">
-                <CheckCircle2 size={26} />
+            needsVerification ? (
+              <div className="py-4 text-center space-y-4">
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-rose-tint text-rose">
+                  <Mail size={24} />
+                </div>
+                <h2 className="text-xl font-semibold text-gray-900">Check your email</h2>
+                <p className="text-sm text-gray-600 leading-relaxed">
+                  We sent a verification link to <strong className="text-gray-900">{email}</strong>. Click the link to verify your account before logging in.
+                </p>
+                <div
+                  role="note"
+                  className="text-left p-3.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 text-xs sm:text-sm flex items-start gap-2.5"
+                >
+                  <AlertCircle size={17} className="shrink-0 mt-0.5 text-amber-700" />
+                  <div>
+                    <p className="font-semibold">Don&apos;t see the email?</p>
+                    <p className="mt-0.5 text-amber-800">
+                      Please check your <strong>Spam</strong>, <strong>Junk</strong>, or <strong>Promotions</strong> folder. If it landed there, mark it as &ldquo;Not Spam&rdquo; so you can click the verification link.
+                    </p>
+                  </div>
+                </div>
+                {resendMsg && (
+                  <p className="text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg p-2.5">
+                    {resendMsg}
+                  </p>
+                )}
+                <div className="space-y-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    fullWidth
+                    onClick={() => navigate('/login')}
+                  >
+                    Go to Log in
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    fullWidth
+                    disabled={resending}
+                    onClick={async () => {
+                      try {
+                        setResending(true);
+                        setResendMsg('');
+                        const res = await resendVerification(email);
+                        setResendMsg(res.message || 'Verification email resent!');
+                      } catch (err: any) {
+                        setResendMsg(err?.message || 'Could not resend verification email.');
+                      } finally {
+                        setResending(false);
+                      }
+                    }}
+                  >
+                    {resending ? 'Sending...' : 'Resend verification email'}
+                  </Button>
+                </div>
               </div>
-              <h2 className="text-xl font-semibold text-gray-900">Account created</h2>
-              <p className="text-base text-gray-600">Taking you into BLverse...</p>
-            </div>
+            ) : (
+              <div className="py-6 text-center space-y-3">
+                <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-rose-tint text-rose">
+                  <CheckCircle2 size={26} />
+                </div>
+                <h2 className="text-xl font-semibold text-gray-900">Account created</h2>
+                <p className="text-base text-gray-600">Taking you into BLverse...</p>
+              </div>
+            )
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <Input

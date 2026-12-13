@@ -23,6 +23,8 @@ import ChatInfoPage from './pages/ChatInfoPage';
 import UserSearchPage from './pages/UserSearchPage';
 import DatabaseSetup from './pages/DatabaseSetup';
 import VerifyEmailPage from './pages/VerifyEmailPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import CurrentlyReading from './pages/CurrentlyReading';
 import BLCalendar from './pages/BLCalendar';
 import Ships from './pages/Ships';
@@ -66,6 +68,8 @@ function App() {
           <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/forgot-password" element={<PublicOnly><ForgotPasswordPage /></PublicOnly>} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           <Route
             path="/home"

@@ -16,9 +16,20 @@ export type AuthUser = {
 
 export type AuthResponse = AuthUser & { token: string };
 
+export type RegisterResponse = {
+  message: string;
+  requiresVerification?: boolean;
+  token?: string;
+  _id?: string;
+  username?: string;
+  email?: string;
+  role?: string;
+  onboardingCompleted?: boolean;
+  preferences?: AuthUser['preferences'];
+};
+
 export async function registerUser(payload: { username: string; email: string; password: string }) {
-  // Backend returns JWT + user data on register — we store the token for immediate auto-login
-  const data = await apiRequest<AuthResponse & { message: string }>('/auth/register', {
+  const data = await apiRequest<RegisterResponse>('/auth/register', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -70,6 +81,20 @@ export async function resendVerification(email: string) {
   return apiRequest<{ message: string; devToken?: string }>(`/auth/resend-verification`, {
     method: 'POST',
     body: JSON.stringify({ email }),
+  });
+}
+
+export async function forgotPassword(email: string) {
+  return apiRequest<{ message: string }>('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(token: string, password: string) {
+  return apiRequest<{ message: string }>('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ token, password }),
   });
 }
 
