@@ -1,26 +1,25 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { Heart, Mail, Lock, User, ArrowLeft, CheckCircle } from 'lucide-react';
-
-const FLOATING_HEARTS = Array.from({ length: 15 }, (_, i) => ({
-  left: `${(i * 41 + 9) % 94}%`,
-  top: `${(i * 47 + 11) % 90}%`,
-  delay: `${(i % 5) * 0.9}s`,
-  duration: `${5 + (i % 5)}s`,
-  size: 16 + (i % 4) * 4,
-}));
+import { Button, Input } from '../components/ui';
 
 export default function Signup() {
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const navigate = useNavigate();
   const { signUp } = useAuth();
+
+  const passwordId = useId();
+  const confirmId = useId();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,7 +27,7 @@ export default function Signup() {
     setSuccess(false);
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match');
+      setError('Passwords do not match. Please enter the same password twice.');
       return;
     }
 
@@ -37,9 +36,8 @@ export default function Signup() {
     setLoading(false);
 
     if (error) {
-      setError(error.message);
+      setError(error.message || 'Could not create your account. Please try again.');
     } else {
-      // User is now logged in - go straight to the app
       setSuccess(true);
       setTimeout(() => {
         navigate('/home');
@@ -48,165 +46,137 @@ export default function Signup() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-pink-200 via-purple-200 to-blue-200 relative overflow-hidden flex items-center justify-center p-4">
-      <div className="absolute inset-0 overflow-hidden">
-        {FLOATING_HEARTS.map((h, i) => (
-          <div
-            key={i}
-            className="absolute animate-float"
-            style={{
-              left: h.left,
-              top: h.top,
-              animationDelay: h.delay,
-              animationDuration: h.duration,
-            }}
-          >
-            <Heart
-              size={h.size}
-              className="text-white opacity-20"
-              fill="currentColor"
-            />
-          </div>
-        ))}
-      </div>
-
-      <div className="relative z-10 w-full max-w-md">
-        <div className="bg-white/90 backdrop-blur-lg rounded-3xl shadow-2xl p-8 space-y-6">
-          <button
-            onClick={() => navigate('/')}
-            className="flex items-center gap-2 text-gray-600 hover:text-purple-600 transition-colors"
-          >
-            <ArrowLeft size={20} /> Back
-          </button>
-
-          <div className="text-center space-y-2">
-            <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-600 to-pink-500 bg-clip-text text-transparent">
-              Join BLVerse
-            </h1>
-            <p className="text-gray-600">Create your account to get started</p>
+    <div className="min-h-screen bg-white text-gray-900 flex flex-col justify-center px-4 py-10">
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-sm mx-auto space-y-4"
+      >
+        <div className="border border-gray-200 rounded-xl bg-white p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-1">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="text-2xl font-bold tracking-tight text-gray-900 hover:text-rose transition-colors min-h-[44px] px-2 inline-flex items-center justify-center"
+            >
+              BLverse
+            </button>
+            <h1 className="text-xl font-semibold text-gray-900">Sign up</h1>
+            <p className="text-sm text-gray-600">Create an account to join BLverse.</p>
           </div>
 
           {success ? (
-            <div className="space-y-4 text-center py-8">
-              <div className="flex justify-center">
-                <CheckCircle size={64} className="text-green-500" />
+            <div className="py-6 text-center space-y-3">
+              <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-rose-tint text-rose">
+                <CheckCircle2 size={26} />
               </div>
-              <h2 className="text-2xl font-bold text-gray-800">Account Created Successfully!</h2>
-              <p className="text-gray-600">Taking you in...</p>
+              <h2 className="text-xl font-semibold text-gray-900">Account created</h2>
+              <p className="text-base text-gray-600">Taking you into BLverse...</p>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700">Username</label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="yourUsername"
-                    required
-                    className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none"
-                  />
-                </div>
-              </div>
+              <Input
+                label="Username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="yourUsername"
+                autoComplete="username"
+                required
+              />
 
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700">Email</label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="your@email.com"
-                    required
-                    className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none"
-                  />
-                </div>
-              </div>
+              <Input
+                label="Email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
+                required
+              />
 
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700">Password</label>
+              <div className="space-y-1.5">
+                <label htmlFor={passwordId} className="block text-sm font-medium text-gray-800">
+                  Password<span className="text-rose ml-0.5" aria-hidden="true">*</span>
+                </label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
                   <input
-                    type="password"
+                    id={passwordId}
+                    type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="At least 6 characters"
+                    autoComplete="new-password"
                     required
-                    className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none"
+                    className="w-full min-h-[44px] pl-3.5 pr-12 py-2.5 text-base text-gray-900 bg-white border border-gray-300 rounded-lg placeholder:text-gray-400 focus:border-rose transition-colors"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-0 top-0 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-500 hover:text-gray-800 rounded-r-lg"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700">Confirm Password</label>
+              <div className="space-y-1.5">
+                <label htmlFor={confirmId} className="block text-sm font-medium text-gray-800">
+                  Confirm password<span className="text-rose ml-0.5" aria-hidden="true">*</span>
+                </label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
                   <input
-                    type="password"
+                    id={confirmId}
+                    type={showConfirm ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="Repeat your password"
+                    autoComplete="new-password"
                     required
-                    className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none"
+                    className="w-full min-h-[44px] pl-3.5 pr-12 py-2.5 text-base text-gray-900 bg-white border border-gray-300 rounded-lg placeholder:text-gray-400 focus:border-rose transition-colors"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirm((v) => !v)}
+                    aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                    className="absolute right-0 top-0 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-500 hover:text-gray-800 rounded-r-lg"
+                  >
+                    {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
               </div>
 
               {error && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm animate-shake">
+                <div
+                  role="alert"
+                  className="p-3 border border-rose/30 bg-rose-tint rounded-lg text-sm font-medium text-rose"
+                >
                   {error}
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {loading ? 'Creating account...' : 'Sign Up'}
-              </button>
+              <Button type="submit" variant="primary" fullWidth disabled={loading}>
+                {loading ? 'Creating account...' : 'Sign up'}
+              </Button>
             </form>
           )}
-
-          {!success && (
-            <div className="text-center">
-              <p className="text-gray-600">
-                Already have an account?{' '}
-                <button
-                  onClick={() => navigate('/login')}
-                  className="text-purple-600 font-semibold hover:text-pink-500"
-                >
-                  Login
-                </button>
-              </p>
-            </div>
-          )}
         </div>
-      </div>
 
-      <style>{`
-        @keyframes float {
-          0%, 100% { transform: translateY(0) translateX(0); }
-          25% { transform: translateY(-20px) translateX(10px); }
-          50% { transform: translateY(-10px) translateX(-10px); }
-          75% { transform: translateY(-30px) translateX(5px); }
-        }
-        .animate-float {
-          animation: float linear infinite;
-        }
-        @keyframes shake {
-          0%, 100% { transform: translateX(0); }
-          25% { transform: translateX(-5px); }
-          75% { transform: translateX(5px); }
-        }
-        .animate-shake {
-          animation: shake 0.3s ease-in-out;
-        }
-      `}</style>
+        {!success && (
+          <div className="border border-gray-200 rounded-xl bg-white p-4 text-center text-base text-gray-700 flex items-center justify-center gap-1">
+            <span>Have an account?</span>
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="min-h-[44px] px-2 font-semibold text-rose hover:underline"
+            >
+              Log in
+            </button>
+          </div>
+        )}
+      </motion.div>
     </div>
   );
 }

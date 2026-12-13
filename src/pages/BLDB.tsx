@@ -1,8 +1,17 @@
-import { useState, useEffect } from 'react';
-import { Star, Play, Search } from 'lucide-react';
-import Layout from '../components/Layout';
-import { searchBLDramas, type TmdbTvResult } from '../api/tmbd';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Film, Search, X } from 'lucide-react';
+import Layout from '../components/Layout';
+import { discoverBLDramas, searchBLDramas, type TmdbTvResult } from '../api/tmbd';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  PageHeader,
+  PosterTile,
+  Select,
+} from '../components/ui';
 
 type DramaCard = {
   id: string;
@@ -14,7 +23,6 @@ type DramaCard = {
   overview: string;
 };
 
-// Strict LGBTQ/BL terms to filter titles/overviews (expanded for non-English terms)
 const STRICT_TERMS = [
   "boys' love",
   'boys love',
@@ -45,32 +53,56 @@ function isStrictBL(item: TmdbTvResult): boolean {
   return STRICT_TERMS.some((t) => text.includes(t));
 }
 
+function mapResultToCard(item: TmdbTvResult): DramaCard {
+  return {
+    id: String(item.id),
+    title: item.name || item.original_name || 'Untitled',
+    country: (item.origin_country && item.origin_country[0]) || 'Unknown',
+    year: item.first_air_date ? new Date(item.first_air_date).getFullYear() : 0,
+    poster_url: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : null,
+    average_rating: item.vote_average || 0,
+    overview: item.overview || 'No description available.',
+  };
+}
+
+const COUNTRY_OPTIONS = [
+  { value: 'all', label: 'All regions' },
+  { value: 'TH', label: 'Thailand (TH)' },
+  { value: 'KR', label: 'South Korea (KR)' },
+  { value: 'JP', label: 'Japan (JP)' },
+  { value: 'TW', label: 'Taiwan (TW)' },
+  { value: 'CN', label: 'China (CN)' },
+  { value: 'PH', label: 'Philippines (PH)' },
+];
+
 export default function BLDB() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [suggestions, setSuggestions] = useState<TmdbTvResult[]>([]);
   const [dramas, setDramas] = useState<DramaCard[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [countryFilter, setCountryFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'newest'>('popular');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
-  const [selectedDrama, setSelectedDrama] = useState<DramaCard | null>(null);
 
+  // Live search suggestions
   useEffect(() => {
-  const trimmed = searchTerm.trim();
-  if (trimmed.length < 3) {
-    setSuggestions([]);
-    return;
-  }
+    const trimmed = searchTerm.trim();
+    if (trimmed.length < 3) {
+      setSuggestions([]);
+      return;
+    }
 
     let active = true;
     const timeoutId = setTimeout(async () => {
       try {
-        console.log('BLDB: fetching suggestions for', searchTerm.trim());
         setLoadingSuggestions(true);
-        const data = await searchBLDramas(searchTerm.trim());
+        const data = await searchBLDramas(trimmed, { fallbackDiscover: false });
         if (!active) return;
         setSuggestions(data.results || []);
-      } catch (error) {
-        console.error('Error fetching BL suggestions from TMDB:', error);
+      } catch {
         if (active) setSuggestions([]);
       } finally {
         if (active) setLoadingSuggestions(false);
@@ -151,7 +183,6 @@ export default function BLDB() {
         const auto = searchParams.get('auto') === '1';
         const goto = searchParams.get('goto');
         if (auto && goto) {
-          // Directly open a specific TMDB id but keep BLDB in history
           navigate(`/bldb/${goto}`);
           return;
         }
@@ -168,239 +199,265 @@ export default function BLDB() {
           if (exact || score >= 60) {
             navigate(`/bldb/${first.id}`);
           } else {
-            setSuggestions(results);
+            setDramas(results.map(mapResultToCard));
+            setSuggestions([]);
           }
         } else {
-          setSuggestions(results);
+          setDramas(results.map(mapResultToCard));
         }
-      } catch (e) {
+      } catch {
         if (active) setSuggestions([]);
       }
     })();
-    return () => { active = false; };
-  }, [searchParams, navigate]);
-    // Load some recent/popular BL dramas by default on first load
-  useEffect(() => {
-    let active = true;
-
-    const loadDefaultBL = async () => {
-      try {
-        const queries = ['boys love', 'bl drama', 'gay', 'lgbt', 'yaoi', 'shounen ai', 'shonen ai', 'danmei', 'ボーイズラブ', 'วาย', 'gay romance'];
-        const seen = new Set<number>();
-        const merged: TmdbTvResult[] = [];
-        for (const q of queries) {
-          try {
-            const data = await searchBLDramas(q);
-            for (const r of data.results || []) {
-              if (!seen.has(r.id) && isStrictBL(r)) {
-                seen.add(r.id);
-                merged.push(r);
-              }
-            }
-          } catch {}
-        }
-        if (!active) return;
-        const mapped = merged.map((item) => ({
-          id: String(item.id),
-          title: item.name || item.original_name || 'Untitled',
-          country: (item.origin_country && item.origin_country[0]) || 'Unknown',
-          year: item.first_air_date ? new Date(item.first_air_date).getFullYear() : 0,
-          poster_url: item.poster_path
-            ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-            : null,
-          average_rating: item.vote_average || 0,
-          overview: item.overview || 'No description available.',
-        }));
-        setDramas(mapped);
-      } catch (error) {
-        console.error('Error loading default BL dramas:', error);
-      }
-    };
-
-    loadDefaultBL();
-
     return () => {
       active = false;
     };
+  }, [searchParams, navigate]);
+
+  const loadDefaultBL = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const queries = [
+        'boys love',
+        'bl drama',
+        'gay',
+        'lgbt',
+        'yaoi',
+        'shounen ai',
+        'shonen ai',
+        'danmei',
+        'ボーイズラブ',
+        'วาย',
+        'gay romance',
+      ];
+      const seen = new Set<number>();
+      const merged: TmdbTvResult[] = [];
+
+      const [discRes, ...searchRes] = await Promise.allSettled([
+        discoverBLDramas(),
+        ...queries.map((q) => searchBLDramas(q, { fallbackDiscover: false })),
+      ]);
+
+      for (const r of searchRes) {
+        if (r.status === 'fulfilled') {
+          for (const item of r.value.results || []) {
+            if (!seen.has(item.id) && isStrictBL(item)) {
+              seen.add(item.id);
+              merged.push(item);
+            }
+          }
+        }
+      }
+
+      if (merged.length === 0 && discRes.status === 'fulfilled') {
+        for (const item of discRes.value.results || []) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+      }
+
+      if (merged.length === 0) {
+        setError('Could not reach TMDB catalog right now. Please try again.');
+      }
+      setDramas(merged.map(mapResultToCard));
+    } catch {
+      setError('Failed to load drama catalog. Please try again.');
+      setDramas([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadDefaultBL();
   }, []);
 
-  const mapResultToCard = (item: TmdbTvResult): DramaCard => ({
-    id: String(item.id),
-    title: item.name || item.original_name || 'Untitled',
-    country: (item.origin_country && item.origin_country[0]) || 'Unknown',
-    year: item.first_air_date ? new Date(item.first_air_date).getFullYear() : 0,
-    poster_url: item.poster_path
-      ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-      : null,
-    average_rating: item.vote_average || 0,
-    overview: item.overview || 'No description available.',
-  });
+  const handleSearchSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const trimmed = searchTerm.trim();
+    if (!trimmed) {
+      void loadDefaultBL();
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setSuggestions([]);
+    try {
+      const data = await searchBLDramas(trimmed, { fallbackDiscover: false });
+      const results = data.results || [];
+      setDramas(results.map(mapResultToCard));
+    } catch {
+      setError('Search failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSelectSuggestion = (item: TmdbTvResult) => {
-    const mapped = mapResultToCard(item);
-
-    setSelectedDrama(mapped);
-    setDramas([mapped]);
-    setSearchTerm(mapped.title);
     setSuggestions([]);
+    navigate(`/bldb/${item.id}`);
   };
 
-  const handleSearchClick = () => {
-    console.log('BLDB: search button clicked', {
-      searchTerm,
-      suggestionsCount: suggestions.length,
-    });
-
-    if (!searchTerm.trim()) return;
-    if (suggestions.length === 0) return;
-
-    handleSelectSuggestion(suggestions[0]);
-  };
+  const visibleDramas = useMemo(() => {
+    const filtered = dramas.filter(
+      (d) => countryFilter === 'all' || d.country.toUpperCase() === countryFilter
+    );
+    if (sortBy === 'rating') {
+      return [...filtered].sort((a, b) => b.average_rating - a.average_rating);
+    }
+    if (sortBy === 'newest') {
+      return [...filtered].sort((a, b) => b.year - a.year);
+    }
+    return filtered;
+  }, [dramas, countryFilter, sortBy]);
 
   return (
     <Layout>
-      <div className="max-w-7xl mx-auto space-y-8">
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl md:text-5xl font-bold bg-gradient-to-r from-purple-600 to-pink-500 bg-clip-text text-transparent">
-            Drama Database
-          </h1>
-          <p className="text-gray-600 text-lg">
-            Discover and explore dramas from around the world
-          </p>
+      <div className="space-y-6 pb-10">
+        <PageHeader
+          title="Drama Database"
+          subtitle="Search BL series, check ratings and cast, and add them to your watchlist."
+          actions={
+            <Button variant="outline" size="sm" onClick={() => navigate('/watchlist')}>
+              My watchlist
+            </Button>
+          }
+        />
 
-          <div className="max-w-xl mx-auto relative">
-            <div className="flex gap-3">
-              <div className="relative flex-1">
-                <Search
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                  size={20}
-                />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search for a show..."
-                  className="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-full focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none shadow-lg"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleSearchClick}
-                className="px-5 py-3 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-200"
-              >
-                Search
-              </button>
+        {/* Search & Filter Toolbar */}
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-end">
+          <form onSubmit={handleSearchSubmit} className="flex-1 flex gap-2 relative">
+            <div className="relative flex-1">
+              <label htmlFor="bldb-search" className="sr-only">
+                Search BL dramas
+              </label>
+              <Search
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                size={18}
+              />
+              <input
+                id="bldb-search"
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search dramas (e.g. Bad Buddy, Semantic Error)..."
+                className="w-full min-h-[44px] pl-10 pr-10 py-2.5 text-base bg-white border border-gray-300 rounded-lg text-gray-900 placeholder:text-gray-400 focus:border-rose"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setSuggestions([]);
+                    void loadDefaultBL();
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-0 top-0 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-500 hover:text-gray-900"
+                >
+                  <X size={16} />
+                </button>
+              )}
             </div>
-            {searchTerm && (suggestions.length > 0 || loadingSuggestions) && (
-              <div className="absolute mt-2 left-0 right-0 bg-white rounded-2xl shadow-xl border border-gray-100 max-h-64 overflow-y-auto z-20 text-left">
+
+            <Button type="submit" variant="primary">
+              Search
+            </Button>
+
+            {searchTerm.trim().length >= 3 && (suggestions.length > 0 || loadingSuggestions) && (
+              <div className="absolute top-full mt-1 left-0 right-0 bg-white rounded-lg border border-gray-200 max-h-64 overflow-y-auto z-20 divide-y divide-gray-100">
                 {loadingSuggestions && (
-                  <div className="px-4 py-3 text-sm text-gray-500">
-                    Searching...
-                  </div>
+                  <div className="px-4 py-3 text-sm text-gray-500">Searching...</div>
                 )}
                 {suggestions.map((item) => (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => handleSelectSuggestion(item)}
-                    className="w-full px-4 py-2 flex flex-col items-start hover:bg-purple-50 transition-colors"
+                    className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-gray-50 transition-colors"
                   >
-                    <span className="font-medium text-gray-800">
+                    <span className="text-base font-medium text-gray-900 truncate">
                       {item.name || item.original_name}
                     </span>
-                    <span className="text-xs text-gray-500">
+                    <span className="text-xs text-gray-500 shrink-0">
                       {item.first_air_date?.slice(0, 4) || ''}
                     </span>
                   </button>
                 ))}
-                {!loadingSuggestions && searchTerm.trim().length >= 3 && suggestions.length === 0 && (
-  <p className="mt-2 text-sm text-gray-500">
-    No results found for “{searchTerm.trim()}”.
-  </p>
-)}
               </div>
             )}
+          </form>
+
+          <div className="grid grid-cols-2 sm:flex gap-2">
+            <Select
+              label="Region"
+              hideLabel
+              value={countryFilter}
+              onChange={(e) => setCountryFilter(e.target.value)}
+              containerClassName="sm:w-44"
+            >
+              {COUNTRY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+
+            <Select
+              label="Sort by"
+              hideLabel
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'popular' | 'rating' | 'newest')}
+              containerClassName="sm:w-40"
+            >
+              <option value="popular">Popular</option>
+              <option value="rating">Highest rated</option>
+              <option value="newest">Newest</option>
+            </Select>
           </div>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {dramas.map((drama, index) => (
-            <div
-              key={drama.id}
-              className="group bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 hover:rotate-1"
-              style={{
-                animationDelay: `${index * 50}ms`,
-                transform: `rotate(${Math.random() * 4 - 2}deg)`,
-              }}
-              onClick={(e) => {
-                // Mobile: navigate to details when tapping the card
-                if (typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches) {
-                  e.stopPropagation();
-                  navigate(`/bldb/${drama.id}`);
+        {/* Poster Grid */}
+        {loading ? (
+          <LoadingState label="Loading drama catalog..." />
+        ) : error && dramas.length === 0 ? (
+          <ErrorState message={error} onRetry={() => void loadDefaultBL()} />
+        ) : visibleDramas.length === 0 ? (
+          <EmptyState
+            icon={<Film size={20} />}
+            title="No dramas match these filters"
+            description="Try a different search query or clear your region filter."
+            actionLabel="Reset filters"
+            onAction={() => {
+              setSearchTerm('');
+              setCountryFilter('all');
+              setSortBy('popular');
+              void loadDefaultBL();
+            }}
+          />
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {visibleDramas.map((drama) => (
+              <PosterTile
+                key={drama.id}
+                title={drama.title}
+                imageUrl={drama.poster_url}
+                badge={drama.country !== 'Unknown' ? drama.country : undefined}
+                meta={
+                  [
+                    drama.year ? String(drama.year) : '',
+                    drama.average_rating > 0 ? `TMDB ${drama.average_rating.toFixed(1)}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Series'
                 }
-              }}
-            >
-              <div className="relative h-64 bg-gradient-to-br from-purple-200 to-pink-200 overflow-hidden">
-                {drama.poster_url ? (
-                  <img
-                    src={drama.poster_url}
-                    alt={drama.title}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                  />
-                ) : (
-                  <div className="flex items-center justify-center h-full text-4xl font-bold text-white">
-                    {drama.title[0]}
-                  </div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center pb-4">
-              <button
-  onClick={() => navigate(`/bldb/${drama.id}`)}
-  className="flex items-center gap-2 px-4 py-2 bg-white/90 rounded-full font-semibold text-sm hover:bg-white transition-colors"
->
-  <Play size={16} fill="currentColor" />
-  View Details
-</button>
-                </div>
-              </div>
-
-              <div className="p-4 space-y-2">
-                <h3 className="font-bold text-lg text-gray-800 line-clamp-2 group-hover:text-purple-600 transition-colors">
-                  {drama.title}
-                </h3>
-                <div className="flex items-center justify-between text-sm text-gray-600">
-                  <span>{drama.country}</span>
-                  <span>{drama.year}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  {[...Array(5)].map((_, i) => (
-                    <Star
-                      key={i}
-                      size={16}
-                      className={
-                        i < Math.floor(drama.average_rating)
-                          ? 'text-yellow-400 fill-yellow-400'
-                          : 'text-gray-300'
-                      }
-                    />
-                  ))}
-                  <span className="text-sm text-gray-600 ml-1">
-                    ({drama.average_rating.toFixed(1)})
-                  </span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {!selectedDrama && (
-          <div className="text-center py-12">
-            <p className="text-gray-500 text-lg">
-              Search for a show and choose one from the suggestions to view details.
-            </p>
+                onClick={() => navigate(`/bldb/${drama.id}`)}
+              />
+            ))}
           </div>
         )}
-
-          
-        
       </div>
     </Layout>
   );

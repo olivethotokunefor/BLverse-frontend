@@ -1,14 +1,43 @@
-import type { FormEvent } from 'react';
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { Fragment, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Send, Paperclip, Mic, StopCircle, Search, Download, Play, Pause } from 'lucide-react';
+import {
+  ArrowLeft,
+  Download,
+  Info,
+  Mic,
+  Paperclip,
+  Pause,
+  Play,
+  Search,
+  Send,
+  StopCircle,
+  X,
+} from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchUserById, type UserProfile } from '../api/users';
-import { getOrCreateConversation, fetchMessages as apiFetchMessages, sendText as apiSendText, sendMedia as apiSendMedia, markRead as apiMarkRead, sendTyping, markDelivered as apiMarkDelivered, deleteMessage as apiDeleteMessage, searchMessages as apiSearchMessages, reactToMessage, unreactMessage, editMessage as apiEditMessage, fetchConversations, type ChatMessage, type Conversation } from '../api/messages';
+import {
+  deleteMessage as apiDeleteMessage,
+  editMessage as apiEditMessage,
+  fetchConversations,
+  fetchMessages as apiFetchMessages,
+  getOrCreateConversation,
+  markDelivered as apiMarkDelivered,
+  markRead as apiMarkRead,
+  reactToMessage,
+  searchMessages as apiSearchMessages,
+  sendMedia as apiSendMedia,
+  sendText as apiSendText,
+  sendTyping,
+  unreactMessage,
+  type ChatMessage,
+  type Conversation,
+} from '../api/messages';
 import { connectSocket, joinConversation, joinUserRoom, onSocket } from '../realtime/socket';
 import { API_ORIGIN } from '../api/client';
+import { Button, EmptyState, ErrorState, LoadingState } from '../components/ui';
 
 export default function ChatPage() {
   const { chatId } = useParams<{ chatId: string }>();
@@ -20,6 +49,7 @@ export default function ChatPage() {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isRecording, setIsRecording] = useState(false);
@@ -47,16 +77,23 @@ export default function ChatPage() {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const recordingTimerRef = useRef<number | null>(null);
   const recordingStartedAtRef = useRef<number | null>(null);
-  type LinkPreview = { url: string; title: string; description: string; image: string; siteName: string; domain: string; author?: string; thumbnail?: string };
+  type LinkPreview = {
+    url: string;
+    title: string;
+    description: string;
+    image: string;
+    siteName: string;
+    domain: string;
+    author?: string;
+    thumbnail?: string;
+  };
   const [linkPreviews, setLinkPreviews] = useState<Record<string, LinkPreview[]>>({});
 
-  // Resolve media URL: if absolute, use as-is; else prefix API_ORIGIN
   const resolveMediaUrl = (u?: string) => {
     if (!u) return '';
     return /^https?:\/\//i.test(u) ? u : `${API_ORIGIN}${u}`;
   };
 
-  // Last outgoing message that has been seen by the other user (for the "Seen" label)
   const lastSeenId = useMemo(() => {
     const mine = messages.filter(
       (m) => m.sender === user?._id && (m.readBy || []).includes(chatId || '')
@@ -64,32 +101,29 @@ export default function ChatPage() {
     return mine.length ? mine[mine.length - 1].id : null;
   }, [messages, user, chatId]);
 
-  // Compute a download-friendly URL: our API uses ?download=1; Cloudinary uses fl_attachment
   const mediaDownloadUrl = (u?: string) => {
     const url = resolveMediaUrl(u);
     if (!url) return '';
     try {
       const parsed = new URL(url);
       if (/res\.cloudinary\.com/i.test(parsed.hostname)) {
-        // Add fl_attachment if not present
         if (!parsed.searchParams.has('fl_attachment')) {
           parsed.searchParams.set('fl_attachment', '1');
         }
         return parsed.toString();
       }
     } catch {}
-    // Default to our server download param
     return `${url}?download=1`;
   };
 
-  // WhatsApp-style voice note UI
   const VoiceNote = ({ src, isMine }: { src: string; isMine: boolean }) => {
     const aRef = useRef<HTMLAudioElement | null>(null);
     const [playing, setPlaying] = useState(false);
     const [cur, setCur] = useState(0);
     const [dur, setDur] = useState(0);
     useEffect(() => {
-      const a = aRef.current; if (!a) return;
+      const a = aRef.current;
+      if (!a) return;
       const onTime = () => setCur(a.currentTime || 0);
       const onMeta = () => setDur(a.duration || 0);
       const onEnd = () => setPlaying(false);
@@ -103,25 +137,66 @@ export default function ChatPage() {
       };
     }, []);
     const toggle = () => {
-      const a = aRef.current; if (!a) return;
-      if (a.paused) { a.play().then(() => setPlaying(true)).catch(() => {}); }
-      else { a.pause(); setPlaying(false); }
+      const a = aRef.current;
+      if (!a) return;
+      if (a.paused) {
+        a.play()
+          .then(() => setPlaying(true))
+          .catch(() => {});
+      } else {
+        a.pause();
+        setPlaying(false);
+      }
     };
     const seek = (v: number) => {
-      const a = aRef.current; if (!a) return;
+      const a = aRef.current;
+      if (!a) return;
       a.currentTime = Math.min(Math.max(0, v), dur || 0);
     };
     const fmt = (s: number) => {
-      const m = Math.floor(s / 60); const ss = Math.floor(s % 60);
-      return `${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+      const m = Math.floor(s / 60);
+      const ss = Math.floor(s % 60);
+      return `${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
     };
 
-  return (
-      <div className={`flex items-center gap-3 px-2 py-1.5 rounded-full max-w-full overflow-hidden ${isMine ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-800'}`}>
-        <button type="button" onClick={toggle} className={`w-8 h-8 rounded-full flex items-center justify-center ${isMine ? 'bg-white/20 hover:bg-white/30' : 'bg-white hover:bg-gray-50'} shadow`}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
-        <input type="range" min={0} max={dur || 0} step={0.1} value={Math.min(cur, dur || 0)} onChange={(e) => seek(parseFloat(e.target.value))} className="flex-1 min-w-0 accent-purple-500" />
-        <span className="text-[11px] tabular-nums opacity-80 shrink-0">{fmt(cur)} / {fmt(dur || 0)}</span>
-        <a href={`${src}?download=1`} target="_blank" rel="noopener noreferrer" title="Download voice note" className={`shrink-0 p-1.5 rounded-full ${isMine ? 'bg-white/20 hover:bg-white/30' : 'bg-white hover:bg-gray-50'} shadow`}>
+    return (
+      <div
+        className={`flex items-center gap-2 px-1 py-1 rounded-lg max-w-full overflow-hidden ${
+          isMine ? 'text-white' : 'text-gray-900'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={playing ? 'Pause voice note' : 'Play voice note'}
+          className={`min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center shrink-0 ${
+            isMine ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-900'
+          }`}
+        >
+          {playing ? <Pause size={16} /> : <Play size={16} />}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={dur || 0}
+          step={0.1}
+          value={Math.min(cur, dur || 0)}
+          onChange={(e) => seek(parseFloat(e.target.value))}
+          aria-label="Seek audio"
+          className="flex-1 min-w-[90px] accent-rose"
+        />
+        <span className="text-xs tabular-nums opacity-85 shrink-0">
+          {fmt(cur)} / {fmt(dur || 0)}
+        </span>
+        <a
+          href={`${src}?download=1`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Download voice note"
+          className={`min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-full shrink-0 ${
+            isMine ? 'hover:bg-white/20 text-white' : 'hover:bg-gray-100 text-gray-700'
+          }`}
+        >
           <Download size={14} />
         </a>
         <audio ref={aRef} src={src} preload="metadata" className="hidden" />
@@ -145,29 +220,40 @@ export default function ChatPage() {
         if (mounted) setForwardLoading(false);
       }
     })();
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+    };
   }, [forwardOpen]);
 
-  useEffect(() => {
+  const loadChat = async () => {
     if (!chatId || !user) return;
-    (async () => {
-      try {
-        const other = await fetchUserById(chatId);
-        setOtherUser(other);
-        const convo = await getOrCreateConversation(chatId);
-        setConversationId(convo.id);
-        const msgs = await apiFetchMessages(convo.id, 50);
-        setMessages(msgs);
-        if (msgs.length) {
-          try { await apiMarkRead(convo.id); } catch {}
-          try { await apiMarkDelivered(convo.id); } catch {}
-        }
-      } catch (error) {
-        console.error('Error loading chat', error);
-      } finally {
-        setLoading(false);
+    setLoading(true);
+    setError(null);
+    try {
+      const other = await fetchUserById(chatId);
+      setOtherUser(other);
+      const convo = await getOrCreateConversation(chatId);
+      setConversationId(convo.id);
+      const msgs = await apiFetchMessages(convo.id, 50);
+      setMessages(msgs);
+      if (msgs.length) {
+        try {
+          await apiMarkRead(convo.id);
+        } catch {}
+        try {
+          await apiMarkDelivered(convo.id);
+        } catch {}
       }
-    })();
+    } catch (err) {
+      console.error('Error loading chat', err);
+      setError('Could not load conversation.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadChat();
   }, [chatId, user]);
 
   useEffect(() => {
@@ -179,10 +265,11 @@ export default function ChatPage() {
     if (!chatId || !user || !input.trim()) return;
     try {
       setSending(true);
-      // If editing an existing text message
       if (editingMsg) {
         const updated = await apiEditMessage(editingMsg.id, input.trim());
-        setMessages((prev) => prev.map((m) => (m.id === updated.id ? { ...m, content: updated.content } : m)));
+        setMessages((prev) =>
+          prev.map((m) => (m.id === updated.id ? { ...m, content: updated.content } : m))
+        );
         setEditingMsg(null);
         setInput('');
       } else {
@@ -203,7 +290,9 @@ export default function ChatPage() {
       if (url.startsWith('/')) return navigate(url);
       if (/^https?:\/\//i.test(url)) {
         const u = new URL(url);
-        if (u.origin === window.location.origin) return navigate(`${u.pathname}${u.search}${u.hash}`);
+        if (u.origin === window.location.origin) {
+          return navigate(`${u.pathname}${u.search}${u.hash}`);
+        }
         window.open(url, '_blank');
       }
     } catch {}
@@ -212,19 +301,24 @@ export default function ChatPage() {
   useEffect(() => {
     const rx = /(https?:\/\/[^\s]+|\/[\w\-#?=&%.\/]+(?:#[^\s]*)?)/g;
     const isSameOrigin = (u: string) => {
-      try { const x = new URL(u); return x.origin === window.location.origin; } catch { return false; }
+      try {
+        const x = new URL(u);
+        return x.origin === window.location.origin;
+      } catch {
+        return false;
+      }
     };
     const parseCommunityPostId = (u: string) => {
       try {
         if (u.startsWith('/')) {
           const hash = u.split('#')[1] || '';
-          if (hash.startsWith('post-')) return hash.replace('post-','');
+          if (hash.startsWith('post-')) return hash.replace('post-', '');
           return null;
         }
         if (/^https?:\/\//i.test(u) && isSameOrigin(u)) {
           const url = new URL(u);
-          const h = (url.hash || '').replace('#','');
-          if (h.startsWith('post-')) return h.replace('post-','');
+          const h = (url.hash || '').replace('#', '');
+          if (h.startsWith('post-')) return h.replace('post-', '');
         }
       } catch {}
       return null;
@@ -250,15 +344,37 @@ export default function ChatPage() {
               if (resp.ok) {
                 const p = await resp.json();
                 const author = p?.user?.profile?.fullName || p?.user?.username || '';
-                const thumb = p?.mediaUrl ? resolveMediaUrl(p.mediaUrl) : (p?.user?.profile?.avatar ? resolveMediaUrl(p.user.profile.avatar) : '');
-                previews.push({ url, title: p.content?.slice(0, 80) || 'Community post', description: '', image: thumb, siteName: window.location.host, domain: window.location.host, author, thumbnail: thumb });
+                const thumb = p?.mediaUrl
+                  ? resolveMediaUrl(p.mediaUrl)
+                  : p?.user?.profile?.avatar
+                  ? resolveMediaUrl(p.user.profile.avatar)
+                  : '';
+                previews.push({
+                  url,
+                  title: p.content?.slice(0, 80) || 'Community post',
+                  description: '',
+                  image: thumb,
+                  siteName: window.location.host,
+                  domain: window.location.host,
+                  author,
+                  thumbnail: thumb,
+                });
                 continue;
               }
             }
             if (url.startsWith('/')) {
-              previews.push({ url, title: 'BLverse Link', description: url, image: '', siteName: window.location.host, domain: window.location.host });
+              previews.push({
+                url,
+                title: 'BLverse Link',
+                description: url,
+                image: '',
+                siteName: window.location.host,
+                domain: window.location.host,
+              });
             } else if (/^https?:\/\//i.test(url)) {
-              const r = await fetch(`${API_ORIGIN}/api/link/preview?url=${encodeURIComponent(url)}`);
+              const r = await fetch(
+                `${API_ORIGIN}/api/link/preview?url=${encodeURIComponent(url)}`
+              );
               const data = await r.json();
               previews.push({ ...data });
             }
@@ -285,9 +401,7 @@ export default function ChatPage() {
     }
   };
 
-  // (camera capture removed per request)
-
-  const renderTextWithLinks = (text: string) => {
+  const renderTextWithLinks = (text: string, isMine: boolean) => {
     const rx = /(https?:\/\/[^\s]+|\/[\w\-#?=&%.\/]+)/g;
     const out: any[] = [];
     let last = 0;
@@ -303,11 +417,11 @@ export default function ChatPage() {
         <a
           key={`lnk-${i++}`}
           href={url}
-          className="text-purple-600 underline hover:text-purple-700 break-words"
+          className={`underline break-words ${isMine ? 'text-white' : 'text-rose'}`}
           target={isExternal ? '_blank' : undefined}
           rel={isExternal ? 'noopener noreferrer' : undefined}
           onClick={(e) => {
-            if (isExternal) return; // let browser open new tab
+            if (isExternal) return;
             e.preventDefault();
             try {
               if (url.startsWith('/')) {
@@ -328,27 +442,45 @@ export default function ChatPage() {
     return <>{out}</>;
   };
 
-  
-
   const toggleHeartReaction = async (msg: ChatMessage) => {
     try {
       const mine = (msg.reactions || []).find((r) => r.user === user?._id);
       if (mine && mine.emoji === '❤️') {
         await unreactMessage(msg.id);
-        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, reactions: (m.reactions || []).filter((r) => r.user !== user?._id) } : m)));
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msg.id
+              ? { ...m, reactions: (m.reactions || []).filter((r) => r.user !== user?._id) }
+              : m
+          )
+        );
       } else {
         await reactToMessage(msg.id, '❤️');
-        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, reactions: [...(m.reactions || []).filter((r) => r.user !== user?._id), { user: user!._id, emoji: '❤️' }] } : m)));
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msg.id
+              ? {
+                  ...m,
+                  reactions: [
+                    ...(m.reactions || []).filter((r) => r.user !== user?._id),
+                    { user: user!._id, emoji: '❤️' },
+                  ],
+                }
+              : m
+          )
+        );
       }
     } catch {}
   };
 
   const toggleRecording = async () => {
     if (isRecording) {
-      // stop
       mediaRecorderRef.current?.stop();
       setIsRecording(false);
-      if (recordingTimerRef.current) { window.clearInterval(recordingTimerRef.current); recordingTimerRef.current = null; }
+      if (recordingTimerRef.current) {
+        window.clearInterval(recordingTimerRef.current);
+        recordingTimerRef.current = null;
+      }
       recordingStartedAtRef.current = null;
       setRecordingSeconds(0);
       return;
@@ -373,9 +505,11 @@ export default function ChatPage() {
             setSending(false);
           }
         }
-        // stop all tracks
         stream.getTracks().forEach((t) => t.stop());
-        if (recordingTimerRef.current) { window.clearInterval(recordingTimerRef.current); recordingTimerRef.current = null; }
+        if (recordingTimerRef.current) {
+          window.clearInterval(recordingTimerRef.current);
+          recordingTimerRef.current = null;
+        }
         recordingStartedAtRef.current = null;
         setRecordingSeconds(0);
       };
@@ -383,7 +517,7 @@ export default function ChatPage() {
       mr.start();
       recordingStartedAtRef.current = Date.now();
       setRecordingSeconds(0);
-      if (recordingTimerRef.current) { window.clearInterval(recordingTimerRef.current); }
+      if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = window.setInterval(() => {
         if (recordingStartedAtRef.current) {
           const secs = Math.floor((Date.now() - recordingStartedAtRef.current) / 1000);
@@ -393,7 +527,10 @@ export default function ChatPage() {
       setIsRecording(true);
     } catch (err) {
       console.error('Mic permission or recording failed', err);
-      if (recordingTimerRef.current) { window.clearInterval(recordingTimerRef.current); recordingTimerRef.current = null; }
+      if (recordingTimerRef.current) {
+        window.clearInterval(recordingTimerRef.current);
+        recordingTimerRef.current = null;
+      }
       recordingStartedAtRef.current = null;
       setRecordingSeconds(0);
     }
@@ -414,28 +551,45 @@ export default function ChatPage() {
     });
     const offRead = onSocket('messages_read', (data: any) => {
       if (data.conversationId === conversationId) {
-        setMessages((prev) => prev.map((m) => (data.messageIds.includes(m.id) ? { ...m, readBy: Array.from(new Set([...(m.readBy || []), data.reader])) } : m)));
+        setMessages((prev) =>
+          prev.map((m) =>
+            data.messageIds.includes(m.id)
+              ? { ...m, readBy: Array.from(new Set([...(m.readBy || []), data.reader])) }
+              : m
+          )
+        );
       }
     });
     const offUpdated = onSocket('message_updated', (data: any) => {
       if (data.conversationId === conversationId) {
-        setMessages((prev) => prev.map((m) => (m.id === data.id ? { ...m, content: data.content } : m)));
+        setMessages((prev) =>
+          prev.map((m) => (m.id === data.id ? { ...m, content: data.content } : m))
+        );
       }
     });
     const offTyping = onSocket('typing', (data: any) => {
-      if (data.conversationId === conversationId && data.from === chatId) setIsOtherTyping(!!data.typing);
+      if (data.conversationId === conversationId && data.from === chatId) {
+        setIsOtherTyping(!!data.typing);
+      }
     });
     const offDeleted = onSocket('message_deleted', (data: any) => {
-      if (data.conversationId === conversationId) setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
+      if (data.conversationId === conversationId) {
+        setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
+      }
     });
-    return () => { offCreated(); offRead(); offUpdated(); offTyping(); offDeleted(); };
+    return () => {
+      offCreated();
+      offRead();
+      offUpdated();
+      offTyping();
+      offDeleted();
+    };
   }, [user, conversationId, chatId]);
 
   useEffect(() => {
     if (conversationId) joinConversation(conversationId);
   }, [conversationId]);
 
-  // Infinite scroll: load older messages when near top
   const onScroll = async () => {
     const el = listRef.current;
     if (!el || loadingOlder || !hasMore || !conversationId) return;
@@ -456,13 +610,12 @@ export default function ChatPage() {
             return true;
           });
         });
-        // maintain scroll position
         setTimeout(() => {
           const newHeight = el.scrollHeight;
           el.scrollTop = newHeight - prevHeight;
         }, 0);
-      } catch {}
-      finally {
+      } catch {
+      } finally {
         setLoadingOlder(false);
       }
     }
@@ -471,136 +624,151 @@ export default function ChatPage() {
   if (loading) {
     return (
       <Layout>
-        <div className="flex items-center justify-center h-96">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-500" />
+        <LoadingState label="Opening conversation..." />
+      </Layout>
+    );
+  }
+
+  if (error || !otherUser) {
+    return (
+      <Layout>
+        <div className="max-w-2xl mx-auto py-8 space-y-4">
+          <ErrorState
+            message={error || 'Conversation not found.'}
+            onRetry={() => void loadChat()}
+          />
+          <div className="text-center">
+            <Button variant="outline" onClick={() => navigate('/messages')}>
+              Back to messages
+            </Button>
+          </div>
         </div>
       </Layout>
     );
   }
 
-  if (!otherUser) {
-    return (
-      <Layout>
-        <div className="text-center py-24 text-gray-600">Conversation not found.</div>
-      </Layout>
-    );
-  }
+  const displayName = otherUser.profile?.fullName || otherUser.username;
+  const avatarUrl = otherUser.profile?.avatar ? resolveMediaUrl(otherUser.profile.avatar) : '';
 
   return (
     <Layout>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="max-w-3xl mx-auto h-[calc(100vh-7rem)] flex flex-col bg-white rounded-3xl shadow-2xl border border-purple-50 overflow-hidden"
-      >
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 bg-gradient-to-r from-purple-50 via-pink-50 to-amber-50">
+      <div className="max-w-3xl mx-auto h-[calc(100dvh-9rem)] md:h-[calc(100dvh-4.5rem)] flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
+        {/* Top Chat Header */}
+        <header className="flex items-center gap-2 px-3 py-2.5 border-b border-gray-200 bg-white shrink-0">
           <button
+            type="button"
             onClick={() => navigate('/messages')}
-            className="p-1.5 rounded-full hover:bg-white/70 transition-colors"
+            aria-label="Back to messages"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
           >
-            <ArrowLeft size={18} className="text-gray-700" />
+            <ArrowLeft size={20} />
           </button>
-          <button
-            onClick={() => navigate(`/messages/${chatId}/info`) }
-            className="w-9 h-9 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-xs font-semibold shadow-md hover:scale-105 transition-transform"
-            title="View chat info"
-          >
-            {(otherUser.profile?.fullName || otherUser.username)[0]?.toUpperCase()}
-          </button>
-          <button
-            onClick={() => navigate(`/messages/${chatId}/info`) }
-            className="flex-1 min-w-0 text-left hover:text-purple-700"
-            title="View chat info"
-          >
-            <p className="text-sm font-semibold text-gray-900 truncate">{otherUser.profile?.fullName || otherUser.username}</p>
-            <p className="text-[11px] text-gray-500 truncate">@{otherUser.username}</p>
-          </button>
-          <div className="ml-auto flex items-center gap-1">
-            <button
-              onClick={() => setSearchOpen((v) => !v)}
-              className="p-1.5 rounded-full hover:bg-white/70 transition-colors"
-              title="Search in chat"
-            >
-              <Search size={18} className="text-gray-700" />
-            </button>
-          </div>
-          {isOtherTyping && (
-            <div className="text-xs text-purple-600">typing…</div>
-          )}
-        {forwardOpen && forwardingMsg && (
-          <div className="fixed inset-0 z-50" onClick={() => setForwardOpen(false)}>
-            <div className="absolute inset-0 bg-black/30" />
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-xl shadow-2xl w-[92vw] max-w-md">
-              <div className="px-4 py-3 border-b flex items-center justify-between">
-                <div className="font-semibold text-sm">Forward message</div>
-                <button className="text-gray-500" onClick={() => setForwardOpen(false)}>×</button>
-              </div>
-              <div className="p-3 max-h-[60vh] overflow-auto">
-                {forwardLoading ? (
-                  <div className="py-12 text-center text-gray-500 text-sm">Loading chats…</div>
-                ) : forwardList.length === 0 ? (
-                  <div className="py-12 text-center text-gray-500 text-sm">No conversations yet.</div>
-                ) : (
-                  <ul className="divide-y">
-                    {forwardList.map((c) => (
-                      <li key={c.id}>
-                        <button
-                          className="w-full px-3 py-2 flex items-center gap-3 hover:bg-gray-50"
-                          onClick={async () => {
-                            try {
-                              const to = c.otherUser?._id;
-                              if (!to) return;
-                              if (forwardingMsg.type === 'text') {
-                                await apiSendText(to, forwardingMsg.content);
-                              } else if (forwardingMsg.mediaUrl) {
-                                const res = await fetch(resolveMediaUrl(forwardingMsg.mediaUrl));
-                                const blob = await res.blob();
-                                await apiSendMedia(to, blob, forwardingMsg.mediaUrl.split('/').pop());
-                              }
-                              setForwardOpen(false);
-                              setForwardingMsg(null);
-                            } catch {}
-                          }}
-                        >
-                          <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 text-white text-xs font-semibold flex items-center justify-center">
-                            {(c.otherUser?.profile?.fullName || c.otherUser?.username || 'U')[0]?.toUpperCase()}
-                          </div>
-                          <div className="flex-1 min-w-0 text-left">
-                            <div className="text-sm font-medium truncate">{c.otherUser?.profile?.fullName || c.otherUser?.username || 'Unknown'}</div>
-                            <div className="text-[11px] text-gray-500 truncate">{c.lastMessage}</div>
-                          </div>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-        </div>
 
+          <button
+            type="button"
+            onClick={() => navigate(`/messages/${chatId}/info`)}
+            className="flex-1 min-w-0 flex items-center gap-3 text-left min-h-[44px] rounded-lg px-1 hover:bg-gray-50"
+          >
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={displayName}
+                className="w-10 h-10 rounded-full object-cover border border-gray-200 shrink-0"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center text-sm font-semibold shrink-0">
+                {displayName[0]?.toUpperCase() || 'U'}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-semibold text-gray-900 truncate leading-tight">
+                {displayName}
+              </p>
+              <p className="text-xs text-gray-500 truncate">
+                {isOtherTyping ? (
+                  <span className="text-rose font-medium">typing...</span>
+                ) : (
+                  `@${otherUser.username}`
+                )}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSearchOpen((v) => !v)}
+            aria-label="Search in chat"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
+          >
+            <Search size={19} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate(`/messages/${chatId}/info`)}
+            aria-label="Chat info"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
+          >
+            <Info size={19} />
+          </button>
+        </header>
+
+        {/* Search In Chat Bar */}
         {searchOpen && (
-          <div className="px-4 py-2 border-b bg-white">
-            <div className="relative">
+          <div className="px-3 py-2 border-b border-gray-200 bg-gray-50 shrink-0">
+            <div className="relative flex items-center gap-2">
+              <label htmlFor="chat-search-input" className="sr-only">
+                Search messages
+              </label>
               <input
+                id="chat-search-input"
                 value={searchQuery}
                 onChange={async (e) => {
                   setSearchQuery(e.target.value);
                   if (conversationId && e.target.value.trim()) {
-                    try { const res = await apiSearchMessages(conversationId, e.target.value.trim(), 20); setSearchResults(res); } catch { setSearchResults([]); }
+                    try {
+                      const res = await apiSearchMessages(
+                        conversationId,
+                        e.target.value.trim(),
+                        20
+                      );
+                      setSearchResults(res);
+                    } catch {
+                      setSearchResults([]);
+                    }
                   } else {
                     setSearchResults([]);
                   }
                 }}
-                placeholder="Search in chat"
-                className="w-full rounded border px-3 py-2 text-sm"
+                placeholder="Search in conversation..."
+                className="flex-1 min-h-[44px] rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-900"
               />
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen(false);
+                  setSearchQuery('');
+                  setSearchResults([]);
+                }}
+                aria-label="Close search"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-200"
+              >
+                <X size={17} />
+              </button>
+
               {searchResults.length > 0 && (
-                <div className="absolute z-10 mt-1 bg-white border rounded shadow max-h-60 overflow-auto w-full text-sm">
+                <div className="absolute left-0 right-12 top-full z-20 mt-1 bg-white border border-gray-200 rounded-lg max-h-60 overflow-auto divide-y divide-gray-100">
                   {searchResults.map((m) => (
-                    <button key={m.id} onClick={() => { const el = document.getElementById(`msg-${m.id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setSearchOpen(false); }} className="block w-full text-left px-3 py-2 hover:bg-gray-100 truncate">
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        const el = document.getElementById(`msg-${m.id}`);
+                        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        setSearchOpen(false);
+                      }}
+                      className="w-full min-h-[44px] text-left px-3.5 py-2 text-sm text-gray-800 hover:bg-gray-50 truncate"
+                    >
                       {m.content || m.type}
                     </button>
                   ))}
@@ -610,251 +778,595 @@ export default function ChatPage() {
           </div>
         )}
 
-        <div ref={listRef} onScroll={onScroll} className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-3 space-y-3 bg-gradient-to-b from-slate-50 via-white to-purple-50">
+        {/* Messages Stream */}
+        <div
+          ref={listRef}
+          onScroll={onScroll}
+          className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4 py-4 space-y-2 bg-gray-50"
+        >
           {loadingOlder && (
-            <div className="text-center text-xs text-gray-400">Loading earlier messages…</div>
+            <div className="text-center text-xs text-gray-500 py-1">
+              Loading earlier messages...
+            </div>
           )}
-          {messages.map((msg, idx) => {
-            const isMine = msg.sender === user?._id;
-            const prev = messages[idx - 1];
-            const next = messages[idx + 1];
-            const prevSame = prev && prev.sender === msg.sender;
-            const nextSame = next && next.sender === msg.sender;
-            const topRounded = prevSame ? '' : (isMine ? 'rounded-tr-2xl' : 'rounded-tl-2xl');
-            const bottomRounded = nextSame ? '' : (isMine ? 'rounded-br-sm' : 'rounded-bl-sm');
-            const bubbleRadius = `${topRounded} ${bottomRounded}`.trim();
-            const showDate = (() => {
-              const d0 = idx === 0 ? null : new Date(messages[idx - 1].createdAt).toDateString();
-              const d1 = new Date(msg.createdAt).toDateString();
-              return d0 !== d1;
-            })();
-            return (
-              <div
-                key={msg.id}
-                id={`msg-${msg.id}`}
-                className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setContextMsg(msg);
-                  setContextAt({ x: e.clientX, y: e.clientY });
-                  setContextOpen(true);
-                }}
-                onPointerDown={(e) => {
-                  if (longPressTimer.current) window.clearTimeout(longPressTimer.current);
-                  const x = (e as any).clientX ?? 0; const y = (e as any).clientY ?? 0;
-                  longPressTimer.current = window.setTimeout(() => {
-                    setContextMsg(msg);
-                    setContextAt({ x, y });
-                    setContextOpen(true);
-                  }, 500);
-                }}
-                onPointerUp={() => { if (longPressTimer.current) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
-                onPointerCancel={() => { if (longPressTimer.current) { window.clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
-                onDoubleClick={() => toggleHeartReaction(msg)}
-              >
-                {showDate && (
-                  <div className="w-full flex justify-center my-2">
-                    <span className="px-3 py-1 rounded-full text-[11px] bg-gray-100 text-gray-600">
-                      {new Date(msg.createdAt).toLocaleDateString()}
-                    </span>
-                  </div>
-                )}
-                <motion.div
-                  drag="x"
-                  dragConstraints={{ left: -10, right: 90 }}
-                  dragSnapToOrigin
-                  dragMomentum={false}
-                  dragElastic={0.12}
-                  onDragEnd={(_, info) => {
-                    if (info.offset.x > 60) setReplyTo(msg);
-                  }}
-                  className={`max-w-[70%] rounded-2xl px-3 py-2 text-sm shadow-sm break-words ${
-                    isMine
-                      ? `bg-gradient-to-r from-purple-500 to-pink-500 text-white ${bubbleRadius}`
-                      : `bg-white text-gray-800 border border-gray-100 ${bubbleRadius}`
-                  }`}
-                >
-                  {msg.replyTo && (
-                    <div className={`${isMine ? 'bg-white/10' : 'bg-gray-100'} text-xs rounded px-2 py-1 mb-1 opacity-80`}>Replying to: {msg.replyTo.content || msg.replyTo.type}</div>
+
+          {messages.length === 0 ? (
+            <div className="py-12">
+              <EmptyState
+                title={`Start chatting with ${displayName}`}
+                description="Send a message, photo, or voice note below."
+              />
+            </div>
+          ) : (
+            messages.map((msg, idx) => {
+              const isMine = msg.sender === user?._id;
+              const prev = messages[idx - 1];
+              const next = messages[idx + 1];
+              const prevSame = prev && prev.sender === msg.sender;
+              const nextSame = next && next.sender === msg.sender;
+              const topRounded = prevSame ? '' : isMine ? 'rounded-tr-2xl' : 'rounded-tl-2xl';
+              const bottomRounded = nextSame ? '' : isMine ? 'rounded-br-sm' : 'rounded-bl-sm';
+              const bubbleRadius = `${topRounded} ${bottomRounded}`.trim();
+
+              const showDate = (() => {
+                const d0 = idx === 0 ? null : new Date(messages[idx - 1].createdAt).toDateString();
+                const d1 = new Date(msg.createdAt).toDateString();
+                return d0 !== d1;
+              })();
+
+              return (
+                <Fragment key={msg.id}>
+                  {showDate && (
+                    <div className="flex justify-center my-3">
+                      <span className="px-3 py-1 rounded-full text-xs font-medium bg-white border border-gray-200 text-gray-600">
+                        {new Date(msg.createdAt).toLocaleDateString()}
+                      </span>
+                    </div>
                   )}
-                  {msg.type === 'text' && <span>{renderTextWithLinks(msg.content)}</span>}
-                  {msg.type === 'text' && (linkPreviews[msg.id]?.length || 0) > 0 && (
-                    <div className="mt-2 space-y-2">
-                      {linkPreviews[msg.id]!.map((pv, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => openLink(pv.url)}
-                          className={`w-full text-left rounded-xl overflow-hidden border ${isMine ? 'border-white/20 bg-white/10' : 'border-gray-200 bg-gray-50'}`}
+
+                  <div
+                    id={`msg-${msg.id}`}
+                    className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMsg(msg);
+                      setContextAt({ x: e.clientX, y: e.clientY });
+                      setContextOpen(true);
+                    }}
+                    onPointerDown={(e) => {
+                      if (longPressTimer.current) window.clearTimeout(longPressTimer.current);
+                      const x = (e as any).clientX ?? 0;
+                      const y = (e as any).clientY ?? 0;
+                      longPressTimer.current = window.setTimeout(() => {
+                        setContextMsg(msg);
+                        setContextAt({ x, y });
+                        setContextOpen(true);
+                      }, 500);
+                    }}
+                    onPointerUp={() => {
+                      if (longPressTimer.current) {
+                        window.clearTimeout(longPressTimer.current);
+                        longPressTimer.current = null;
+                      }
+                    }}
+                    onPointerCancel={() => {
+                      if (longPressTimer.current) {
+                        window.clearTimeout(longPressTimer.current);
+                        longPressTimer.current = null;
+                      }
+                    }}
+                    onDoubleClick={() => toggleHeartReaction(msg)}
+                  >
+                    <motion.div
+                      drag="x"
+                      dragConstraints={{ left: -10, right: 80 }}
+                      dragSnapToOrigin
+                      dragMomentum={false}
+                      dragElastic={0.12}
+                      onDragEnd={(_, info) => {
+                        if (info.offset.x > 60) setReplyTo(msg);
+                      }}
+                      className={`max-w-[78%] sm:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-base break-words ${
+                        isMine
+                          ? `bg-rose text-white ${bubbleRadius}`
+                          : `bg-white text-gray-900 border border-gray-200 ${bubbleRadius}`
+                      }`}
+                    >
+                      {msg.replyTo && (
+                        <div
+                          className={`text-xs rounded-md px-2.5 py-1 mb-1.5 ${
+                            isMine ? 'bg-black/15 text-white/95' : 'bg-gray-100 text-gray-700'
+                          }`}
                         >
-                          {pv.image ? (
-                            <div className="w-full h-40 bg-gray-200 overflow-hidden">
-                              <img src={pv.image} alt="" className="w-full h-full object-cover" />
-                            </div>
-                          ) : null}
-                          <div className="p-3">
-                            <div className={`text-sm font-semibold truncate ${isMine ? 'text-white' : 'text-gray-900'}`}>{pv.title || pv.url}</div>
-                            {pv.description && (
-                              <div className={`text-xs mt-1 line-clamp-2 ${isMine ? 'text-white/80' : 'text-gray-600'}`}>{pv.description}</div>
-                            )}
-                            <div className={`mt-2 text-[11px] flex items-center gap-2 ${isMine ? 'text-white/70' : 'text-gray-500'}`}>
-                              <span className="truncate">{pv.domain || pv.siteName || ''}</span>
-                              {pv.author && (
-                                <span className="truncate">• by {pv.author}</span>
-                              )}
-                            </div>
-                            {pv.author && pv.thumbnail && (
-                              <div className="mt-1 flex items-center gap-2">
-                                <img src={pv.thumbnail} alt="" className="w-5 h-5 rounded-full object-cover" />
-                                <span className={`text-xs ${isMine ? 'text-white/80' : 'text-gray-600'}`}>{pv.author}</span>
+                          Replying to: {msg.replyTo.content || msg.replyTo.type}
+                        </div>
+                      )}
+
+                      {msg.type === 'text' && <span>{renderTextWithLinks(msg.content, isMine)}</span>}
+
+                      {msg.type === 'text' && (linkPreviews[msg.id]?.length || 0) > 0 && (
+                        <div className="mt-2 space-y-2">
+                          {linkPreviews[msg.id]!.map((pv, pvIdx) => (
+                            <button
+                              key={pvIdx}
+                              type="button"
+                              onClick={() => openLink(pv.url)}
+                              className={`w-full text-left rounded-lg overflow-hidden border ${
+                                isMine
+                                  ? 'border-white/25 bg-black/10'
+                                  : 'border-gray-200 bg-gray-50'
+                              }`}
+                            >
+                              {pv.image ? (
+                                <div className="w-full h-36 bg-gray-200 overflow-hidden">
+                                  <img
+                                    src={pv.image}
+                                    alt={pv.title || 'Link preview'}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </div>
+                              ) : null}
+                              <div className="p-2.5">
+                                <div
+                                  className={`text-sm font-semibold truncate ${
+                                    isMine ? 'text-white' : 'text-gray-900'
+                                  }`}
+                                >
+                                  {pv.title || pv.url}
+                                </div>
+                                {pv.description && (
+                                  <div
+                                    className={`text-xs mt-1 line-clamp-2 ${
+                                      isMine ? 'text-white/85' : 'text-gray-600'
+                                    }`}
+                                  >
+                                    {pv.description}
+                                  </div>
+                                )}
+                                <div
+                                  className={`mt-1.5 text-xs flex items-center gap-2 ${
+                                    isMine ? 'text-white/75' : 'text-gray-500'
+                                  }`}
+                                >
+                                  <span className="truncate">{pv.domain || pv.siteName || ''}</span>
+                                  {pv.author && <span className="truncate">· {pv.author}</span>}
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {msg.type === 'image' && msg.mediaUrl && (
-                    <div className="relative inline-block">
-                      <img
-                        src={resolveMediaUrl(msg.mediaUrl)}
-                        alt="image"
-                        className="rounded-lg max-w-full h-auto object-contain"
-                      />
-                      <a
-                        href={mediaDownloadUrl(msg.mediaUrl)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`absolute top-1 right-1 p-1.5 rounded-full shadow ${isMine ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-white text-gray-700 hover:bg-gray-100'}`}
-                        title="Download image"
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {msg.type === 'image' && msg.mediaUrl && (
+                        <div className="relative inline-block">
+                          <img
+                            src={resolveMediaUrl(msg.mediaUrl)}
+                            alt="Chat attachment"
+                            className="rounded-lg max-w-full h-auto object-contain"
+                          />
+                          <a
+                            href={mediaDownloadUrl(msg.mediaUrl)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Download image"
+                            className="absolute top-1.5 right-1.5 w-9 h-9 rounded-full bg-white/90 text-gray-800 hover:bg-white flex items-center justify-center border border-gray-200"
+                          >
+                            <Download size={14} />
+                          </a>
+                        </div>
+                      )}
+
+                      {msg.type === 'audio' && msg.mediaUrl && (
+                        <VoiceNote src={resolveMediaUrl(msg.mediaUrl)} isMine={isMine} />
+                      )}
+
+                      {msg.reactions && msg.reactions.length > 0 && (
+                        <div className="mt-1.5 flex gap-1 flex-wrap">
+                          {Array.from(
+                            new Map(
+                              msg.reactions.map((r) => [
+                                r.emoji,
+                                msg.reactions!.filter((x) => x.emoji === r.emoji).length,
+                              ])
+                            ).entries()
+                          ).map(([emoji, count]) => (
+                            <span
+                              key={emoji as string}
+                              className={`px-1.5 py-0.5 rounded-full text-xs ${
+                                isMine ? 'bg-black/20 text-white' : 'bg-gray-100 text-gray-800'
+                              }`}
+                            >
+                              {emoji} {count as number}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div
+                        className={`flex items-center justify-end gap-2 mt-1 text-[11px] ${
+                          isMine ? 'text-white/80' : 'text-gray-500'
+                        }`}
                       >
-                        <Download size={14} />
-                      </a>
-                    </div>
-                  )}
-                  {msg.type === 'audio' && msg.mediaUrl && (
-                    <VoiceNote src={resolveMediaUrl(msg.mediaUrl)} isMine={isMine} />
-                  )}
-                  {msg.reactions && msg.reactions.length > 0 && (
-                    <div className={`mt-1 flex gap-1 flex-wrap ${isMine ? 'text-white/90' : 'text-gray-600'}`}>
-                      {Array.from(new Map(msg.reactions.map(r => [r.emoji, msg.reactions!.filter(x => x.emoji === r.emoji).length])).entries()).map(([emoji, count]) => (
-                        <span key={emoji as string} className={`px-1.5 py-0.5 rounded-full text-[10px] ${isMine ? 'bg-white/10' : 'bg-gray-100'}`}>{emoji} {count as number}</span>
-                      ))}
-                    </div>
-                  )}
-                  <div className={`flex items-center gap-2 mt-1 text-[10px] ${isMine ? 'text-white/80' : 'text-gray-400'}`}>
-                    <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    {isMine && msg.id === lastSeenId && (
-                      <span className="ml-2">Seen</span>
-                    )}
+                        <span>
+                          {new Date(msg.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        {isMine && msg.id === lastSeenId && <span>· Seen</span>}
+                      </div>
+                    </motion.div>
                   </div>
-                </motion.div>
-              </div>
-            );
-          })}
+                </Fragment>
+              );
+            })
+          )}
           <div ref={bottomRef} />
         </div>
 
+        {/* Fixed Bottom Input Bar */}
         <form
           onSubmit={handleSend}
-          className="border-t border-gray-100 bg-white px-3 py-2 flex flex-col gap-2"
+          className="border-t border-gray-200 bg-white px-3 py-2.5 flex flex-col gap-2 shrink-0"
         >
           {replyTo && (
-            <div className="text-xs bg-gray-100 rounded px-2 py-1 flex items-center justify-between">
+            <div className="text-xs bg-gray-100 rounded-lg px-3 py-1.5 flex items-center justify-between gap-2 text-gray-700">
               <span className="truncate">Replying to: {replyTo.content || replyTo.type}</span>
-              <button type="button" onClick={() => setReplyTo(null)} className="text-gray-500 px-1">×</button>
+              <button
+                type="button"
+                onClick={() => setReplyTo(null)}
+                aria-label="Cancel reply"
+                className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center text-gray-600 hover:text-gray-900"
+              >
+                <X size={14} />
+              </button>
             </div>
           )}
-          <input ref={fileInputRef} type="file" accept="image/*,audio/*" hidden onChange={onFileChange} />
-          <div className="flex flex-wrap items-center gap-2">
+
+          {editingMsg && (
+            <div className="text-xs bg-rose-tint text-rose rounded-lg px-3 py-1.5 flex items-center justify-between gap-2">
+              <span className="truncate font-medium">Editing message</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMsg(null);
+                  setInput('');
+                }}
+                aria-label="Cancel editing"
+                className="min-w-[32px] min-h-[32px] inline-flex items-center justify-center"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,audio/*"
+            hidden
+            onChange={onFileChange}
+          />
+
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onPickFile}
-              className="p-2 rounded-full hover:bg-purple-50 text-gray-500 hover:text-purple-600 transition-colors"
-              title="Attach image or audio"
+              aria-label="Attach photo or audio"
+              className="min-w-[44px] min-h-[44px] rounded-lg inline-flex items-center justify-center text-gray-600 hover:bg-gray-100 hover:text-gray-900 shrink-0"
             >
-              <Paperclip size={18} />
+              <Paperclip size={19} />
             </button>
+
             {isRecording && (
-              <div className="flex items-center gap-2 px-2 py-1 bg-red-50 text-red-600 rounded-full text-xs">
-                <span className="inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+              <div className="flex items-center gap-1.5 px-2.5 py-1 bg-rose-tint text-rose rounded-md text-xs font-semibold shrink-0 tabular-nums">
+                <span className="inline-block w-2 h-2 rounded-full bg-rose animate-pulse" />
                 <span>
-                  {String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}
-                  :
+                  {String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:
                   {String(recordingSeconds % 60).padStart(2, '0')}
                 </span>
               </div>
             )}
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              // typing indicator debounce
-              if (typingTimer.current) window.clearTimeout(typingTimer.current);
-              void sendTyping(chatId!, true);
-              typingTimer.current = window.setTimeout(() => { void sendTyping(chatId!, false); }, 1200);
-            }}
-            placeholder="Send a message..."
-            className="flex-1 min-w-0 rounded-full border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent"
-          />
-          <button
-            type="button"
-            onClick={toggleRecording}
-            className={`p-2 rounded-full ${isRecording ? 'bg-red-50 text-red-600 hover:bg-red-100' : 'hover:bg-purple-50 text-gray-500 hover:text-purple-600'} transition-colors`}
-            title={isRecording ? 'Stop recording' : 'Record voice note'}
-          >
-            {isRecording ? <StopCircle size={18} /> : <Mic size={18} />}
-          </button>
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            className="p-2 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed transition-all"
-          >
-            <Send size={18} />
-          </button>
+
+            <label htmlFor="chat-message-input" className="sr-only">
+              Message
+            </label>
+            <input
+              id="chat-message-input"
+              type="text"
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                if (typingTimer.current) window.clearTimeout(typingTimer.current);
+                void sendTyping(chatId!, true);
+                typingTimer.current = window.setTimeout(() => {
+                  void sendTyping(chatId!, false);
+                }, 1200);
+              }}
+              placeholder="Message..."
+              className="flex-1 min-w-0 min-h-[44px] rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-base text-gray-900 placeholder:text-gray-400 focus:border-rose"
+            />
+
+            <button
+              type="button"
+              onClick={toggleRecording}
+              aria-label={isRecording ? 'Stop recording' : 'Record voice note'}
+              className={`min-w-[44px] min-h-[44px] rounded-lg inline-flex items-center justify-center shrink-0 transition-colors ${
+                isRecording
+                  ? 'bg-rose text-white'
+                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+              }`}
+            >
+              {isRecording ? <StopCircle size={19} /> : <Mic size={19} />}
+            </button>
+
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={sending || !input.trim()}
+              aria-label="Send message"
+              className="px-3.5"
+            >
+              <Send size={18} />
+            </Button>
           </div>
         </form>
+      </div>
 
-        {contextOpen && contextMsg && contextAt && (
-          <div className="fixed inset-0 z-50" onClick={() => setContextOpen(false)} onContextMenu={(e) => e.preventDefault()}>
-            <div className="absolute bg-white shadow-lg rounded-md border text-sm" style={{ left: Math.min(contextAt.x, window.innerWidth - 220), top: Math.min(contextAt.y, window.innerHeight - 220), width: 220 }} onClick={(e) => e.stopPropagation()}>
-              <div className="px-3 py-2 border-b font-medium">Message options</div>
-              <ul className="p-1">
-                <li><button className="w-full text-left px-2 py-1 hover:bg-gray-50" onClick={async () => { try { await navigator.clipboard.writeText(contextMsg.type === 'text' ? contextMsg.content : (contextMsg.mediaUrl ? (API_ORIGIN + contextMsg.mediaUrl) : '')); } catch {} finally { setContextOpen(false); } }}>Copy</button></li>
-                {contextMsg.mediaUrl && (
-                  <li>
-                    <a
-                      className="block w-full text-left px-2 py-1 hover:bg-gray-50"
-                      href={mediaDownloadUrl(contextMsg.mediaUrl)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setContextOpen(false)}
-                    >
-                      Download
-                    </a>
-                  </li>
-                )}
-                <li className="px-2 py-1">
-                  <div className="flex gap-2">
-                    {reactionEmojis.map((e) => (
-                      <button key={e} className="text-base" onClick={async () => { try { const mine = (contextMsg.reactions || []).find(r => r.user === user?._id); if (mine && mine.emoji === e) { await unreactMessage(contextMsg.id); setMessages(prev => prev.map(m => m.id === contextMsg.id ? { ...m, reactions: (m.reactions || []).filter(r => r.user !== user?._id) } : m)); } else { await reactToMessage(contextMsg.id, e); setMessages(prev => prev.map(m => m.id === contextMsg.id ? { ...m, reactions: [...(m.reactions || []).filter(r => r.user !== user?._id), { user: user!._id, emoji: e }] } : m)); } } catch {} finally { setContextOpen(false); } }}>{e}</button>
-                    ))}
-                  </div>
-                </li>
-                <li><button className="w-full text-left px-2 py-1 hover:bg-gray-50" onClick={() => { setReplyTo(contextMsg); setContextOpen(false); }}>Reply</button></li>
-                <li><button className="w-full text-left px-2 py-1 hover:bg-gray-50" onClick={() => { setForwardingMsg(contextMsg); setForwardOpen(true); setContextOpen(false); }}>Forward</button></li>
-                {contextMsg.sender === user?._id && contextMsg.type === 'text' && (
-                  <li><button className="w-full text-left px-2 py-1 hover:bg-gray-50" onClick={() => { setEditingMsg(contextMsg); setInput(contextMsg.content); setContextOpen(false); }}>Edit</button></li>
-                )}
-                {contextMsg.sender === user?._id && (
-                  <li><button className="w-full text-left px-2 py-1 hover:bg-gray-50 text-red-600" onClick={async () => { try { await apiDeleteMessage(contextMsg.id); setMessages(prev => prev.filter(m => m.id !== contextMsg.id)); } catch {} finally { setContextOpen(false); } }}>Delete</button></li>
-                )}
-              </ul>
+      {/* Forward Modal */}
+      {forwardOpen && forwardingMsg && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Forward message"
+          className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center sm:p-4"
+          onClick={() => setForwardOpen(false)}
+        >
+          <div
+            className="bg-white border border-gray-200 rounded-t-2xl sm:rounded-xl w-full sm:max-w-md overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+              <h2 className="font-semibold text-base text-gray-900">Forward message</h2>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setForwardOpen(false)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-3 max-h-[60vh] overflow-auto">
+              {forwardLoading ? (
+                <div className="py-10 text-center text-gray-500 text-sm">Loading chats...</div>
+              ) : forwardList.length === 0 ? (
+                <div className="py-10 text-center text-gray-500 text-sm">
+                  No conversations yet.
+                </div>
+              ) : (
+                <ul className="divide-y divide-gray-100">
+                  {forwardList.map((c) => {
+                    const name =
+                      c.otherUser?.profile?.fullName || c.otherUser?.username || 'Reader';
+                    return (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          className="w-full min-h-[44px] px-3 py-2.5 flex items-center gap-3 hover:bg-gray-50 rounded-lg"
+                          onClick={async () => {
+                            try {
+                              const to = c.otherUser?._id;
+                              if (!to) return;
+                              if (forwardingMsg.type === 'text') {
+                                await apiSendText(to, forwardingMsg.content);
+                              } else if (forwardingMsg.mediaUrl) {
+                                const res = await fetch(resolveMediaUrl(forwardingMsg.mediaUrl));
+                                const blob = await res.blob();
+                                await apiSendMedia(
+                                  to,
+                                  blob,
+                                  forwardingMsg.mediaUrl.split('/').pop()
+                                );
+                              }
+                              setForwardOpen(false);
+                              setForwardingMsg(null);
+                            } catch {}
+                          }}
+                        >
+                          <div className="w-9 h-9 rounded-full bg-gray-900 text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                            {name[0]?.toUpperCase()}
+                          </div>
+                          <div className="flex-1 min-w-0 text-left">
+                            <div className="text-sm font-medium text-gray-900 truncate">
+                              {name}
+                            </div>
+                            <div className="text-xs text-gray-500 truncate">{c.lastMessage}</div>
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           </div>
-        )}
-      </motion.div>
+        </div>
+      )}
+
+      {/* Context Menu */}
+      {contextOpen && contextMsg && contextAt && (
+        <div
+          className="fixed inset-0 z-50"
+          onClick={() => setContextOpen(false)}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div
+            className="absolute bg-white rounded-xl border border-gray-200 text-sm overflow-hidden"
+            style={{
+              left: Math.min(contextAt.x, window.innerWidth - 230),
+              top: Math.min(contextAt.y, window.innerHeight - 280),
+              width: 224,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-3.5 py-2 border-b border-gray-200 font-semibold text-gray-900">
+              Message options
+            </div>
+            <ul className="p-1 divide-y divide-gray-100">
+              <li className="px-2 py-1.5">
+                <div className="flex justify-between gap-1">
+                  {reactionEmojis.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      className="min-w-[32px] min-h-[32px] text-base rounded hover:bg-gray-100"
+                      onClick={async () => {
+                        try {
+                          const mine = (contextMsg.reactions || []).find(
+                            (r) => r.user === user?._id
+                          );
+                          if (mine && mine.emoji === em) {
+                            await unreactMessage(contextMsg.id);
+                            setMessages((prev) =>
+                              prev.map((m) =>
+                                m.id === contextMsg.id
+                                  ? {
+                                      ...m,
+                                      reactions: (m.reactions || []).filter(
+                                        (r) => r.user !== user?._id
+                                      ),
+                                    }
+                                  : m
+                              )
+                            );
+                          } else {
+                            await reactToMessage(contextMsg.id, em);
+                            setMessages((prev) =>
+                              prev.map((m) =>
+                                m.id === contextMsg.id
+                                  ? {
+                                      ...m,
+                                      reactions: [
+                                        ...(m.reactions || []).filter(
+                                          (r) => r.user !== user?._id
+                                        ),
+                                        { user: user!._id, emoji: em },
+                                      ],
+                                    }
+                                  : m
+                              )
+                            );
+                          }
+                        } catch {
+                        } finally {
+                          setContextOpen(false);
+                        }
+                      }}
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="w-full min-h-[40px] text-left px-3 py-1.5 text-gray-800 hover:bg-gray-50"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        contextMsg.type === 'text'
+                          ? contextMsg.content
+                          : contextMsg.mediaUrl
+                          ? API_ORIGIN + contextMsg.mediaUrl
+                          : ''
+                      );
+                    } catch {
+                    } finally {
+                      setContextOpen(false);
+                    }
+                  }}
+                >
+                  Copy
+                </button>
+              </li>
+              {contextMsg.mediaUrl && (
+                <li>
+                  <a
+                    className="min-h-[40px] flex items-center w-full text-left px-3 py-1.5 text-gray-800 hover:bg-gray-50"
+                    href={mediaDownloadUrl(contextMsg.mediaUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setContextOpen(false)}
+                  >
+                    Download
+                  </a>
+                </li>
+              )}
+              <li>
+                <button
+                  type="button"
+                  className="w-full min-h-[40px] text-left px-3 py-1.5 text-gray-800 hover:bg-gray-50"
+                  onClick={() => {
+                    setReplyTo(contextMsg);
+                    setContextOpen(false);
+                  }}
+                >
+                  Reply
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="w-full min-h-[40px] text-left px-3 py-1.5 text-gray-800 hover:bg-gray-50"
+                  onClick={() => {
+                    setForwardingMsg(contextMsg);
+                    setForwardOpen(true);
+                    setContextOpen(false);
+                  }}
+                >
+                  Forward
+                </button>
+              </li>
+              {contextMsg.sender === user?._id && contextMsg.type === 'text' && (
+                <li>
+                  <button
+                    type="button"
+                    className="w-full min-h-[40px] text-left px-3 py-1.5 text-gray-800 hover:bg-gray-50"
+                    onClick={() => {
+                      setEditingMsg(contextMsg);
+                      setInput(contextMsg.content);
+                      setContextOpen(false);
+                    }}
+                  >
+                    Edit
+                  </button>
+                </li>
+              )}
+              {contextMsg.sender === user?._id && (
+                <li>
+                  <button
+                    type="button"
+                    className="w-full min-h-[40px] text-left px-3 py-1.5 text-rose hover:bg-rose-tint"
+                    onClick={async () => {
+                      try {
+                        await apiDeleteMessage(contextMsg.id);
+                        setMessages((prev) => prev.filter((m) => m.id !== contextMsg.id));
+                      } catch {
+                      } finally {
+                        setContextOpen(false);
+                      }
+                    }}
+                  >
+                    Delete
+                  </button>
+                </li>
+              )}
+            </ul>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }

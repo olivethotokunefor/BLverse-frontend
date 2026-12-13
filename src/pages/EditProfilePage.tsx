@@ -1,12 +1,11 @@
 import type { FormEvent, KeyboardEventHandler } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Save, Loader2 } from 'lucide-react';
+import { ArrowLeft, Mail, Save, X } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../contexts/AuthContext';
-import { fetchUserById, updateCurrentUserProfile } from '../api/users';
-// Note: network/Supabase connectivity is handled by the client; we don't block saves on diagnostics.
+import { fetchUserById, sendTestWeeklyDigest, updateCurrentUserProfile } from '../api/users';
+import { Button, EmptyState, ErrorState, Input, LoadingState, PageHeader, Textarea } from '../components/ui';
 
 type ProfileForm = {
   id: string;
@@ -16,6 +15,7 @@ type ProfileForm = {
   country: string | null;
   favorite_dramas: string[];
   favorite_ships: string[];
+  weekly_digest: boolean;
 };
 
 function TagInput(props: {
@@ -26,6 +26,7 @@ function TagInput(props: {
 }) {
   const { label, values, onChange, placeholder } = props;
   const [inputVal, setInputVal] = useState('');
+  const fieldId = useId();
 
   const commitValue = () => {
     const v = inputVal.trim();
@@ -39,7 +40,6 @@ function TagInput(props: {
       e.preventDefault();
       commitValue();
     } else if (e.key === 'Backspace' && inputVal === '' && values.length > 0) {
-      // remove last chip on backspace when input is empty
       onChange(values.slice(0, -1));
     }
   };
@@ -51,35 +51,41 @@ function TagInput(props: {
   };
 
   return (
-    <div>
-      <label className="block text-xs font-semibold text-gray-600 mb-1">{label}</label>
-      <div className="w-full rounded-xl border border-gray-200 px-2 py-2 text-sm focus-within:ring-2 focus-within:ring-purple-400 focus-within:border-transparent">
-        <div className="flex flex-wrap gap-2">
+    <div className="space-y-1.5">
+      <label htmlFor={fieldId} className="block text-sm font-medium text-gray-800">
+        {label}
+      </label>
+      <div className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 focus-within:border-rose">
+        <div className="flex flex-wrap gap-2 items-center">
           {values.map((v, i) => (
-            <span key={`${v}-${i}`} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">
+            <span
+              key={`${v}-${i}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-tint text-rose text-xs font-medium border border-rose/20"
+            >
               {v}
               <button
                 type="button"
                 aria-label={`Remove ${v}`}
                 onClick={() => removeAt(i)}
-                className="ml-1 text-purple-600 hover:text-purple-800"
+                className="hover:text-gray-900"
               >
-                ×
+                <X size={13} />
               </button>
             </span>
           ))}
           <input
+            id={fieldId}
             type="text"
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             onKeyDown={onKeyDown}
             onBlur={commitValue}
             placeholder={placeholder || 'Type and press Enter'}
-            className="flex-1 min-w-[140px] border-0 outline-none focus:ring-0 px-2 py-1"
+            className="flex-1 min-w-[140px] min-h-[36px] border-0 outline-none focus:ring-0 px-1 py-1 text-base text-gray-900 placeholder:text-gray-400"
           />
         </div>
       </div>
-      <p className="mt-1 text-[11px] text-gray-500">Press Enter or comma to add. Backspace removes last.</p>
+      <p className="text-xs text-gray-500">Press Enter or comma to add.</p>
     </div>
   );
 }
@@ -92,27 +98,16 @@ export default function EditProfilePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-
-  useEffect(() => {
-    if (!user) {
-      setError('You must be logged in to edit your profile');
-      setLoading(false);
-      return;
-    }
-
-    if (authLoading) return;
-    fetchProfileDirectly();
-  }, [user, authLoading]);
+  const [digestSending, setDigestSending] = useState(false);
+  const [digestStatus, setDigestStatus] = useState<string | null>(null);
 
   const fetchProfileDirectly = async () => {
     if (!user) return;
-
     setLoading(true);
     setError(null);
-
     try {
       const data = await fetchUserById(user._id);
-      const p: ProfileForm = {
+      setProfile({
         id: data._id,
         username: data.username,
         display_name: data.profile?.fullName ?? null,
@@ -120,60 +115,47 @@ export default function EditProfilePage() {
         country: data.profile?.country ?? null,
         favorite_dramas: data.profile?.favoriteDramas ?? [],
         favorite_ships: data.profile?.favoriteShips ?? [],
-      };
-      setProfile(p);
-    } catch (err) {
-      console.error('Unexpected error fetching profile:', err);
-      setError('An unexpected error occurred');
+        weekly_digest: data.preferences?.weeklyDigest !== false,
+      });
+    } catch {
+      setError('Could not load your profile details.');
       setProfile(null);
     } finally {
       setLoading(false);
     }
   };
 
-  
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!profile) {
-      console.error('❌ No profile data to save');
+  useEffect(() => {
+    if (!user) {
+      setError('You must be logged in to edit your profile.');
+      setLoading(false);
       return;
     }
+    if (authLoading) return;
+    void fetchProfileDirectly();
+  }, [user, authLoading]);
 
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!profile || !user) return;
     setSaving(true);
     setError(null);
     setSuccess(false);
 
-    console.log('🚀 Starting profile save with data:', profile);
-
     try {
-      if (!user) {
-        setError('You must be signed in to update your profile.');
-        setSaving(false);
-        return;
-      }
-
-      const payload = {
+      await updateCurrentUserProfile({
         fullName: profile.display_name ?? undefined,
         bio: profile.bio ?? undefined,
         country: profile.country ?? undefined,
         favoriteDramas: profile.favorite_dramas ?? [],
         favoriteShips: profile.favorite_ships ?? [],
-      };
-
-      await updateCurrentUserProfile(payload);
-
-      console.log('✅ Profile updated successfully');
-
-      // Update local state with the updated data
+        weeklyDigest: profile.weekly_digest,
+      });
       setProfile({ ...profile });
-
       setSuccess(true);
-
-      // Route to updated profile page (use username)
       navigate(`/profile/${user.username}`);
-    } catch (err) {
-      console.error('Unexpected error updating profile:', err);
-      setError('Failed to save changes');
+    } catch {
+      setError('Failed to save changes. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -182,28 +164,16 @@ export default function EditProfilePage() {
   if (loading || authLoading) {
     return (
       <Layout>
-        <div className="flex items-center justify-center h-96">
-          <div className="flex flex-col items-center space-y-4">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-500" />
-            <p className="text-gray-600">Loading your profile...</p>
-          </div>
-        </div>
+        <LoadingState label="Loading your profile..." />
       </Layout>
     );
   }
 
-  if (error) {
+  if (error && !profile) {
     return (
       <Layout>
-        <div className="flex flex-col items-center justify-center h-96 space-y-4">
-          <p className="text-red-600">{error}</p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white transition-colors"
-          >
-            Try Again
-          </button>
-          <p className="text-gray-600">If the problem persists, please contact support.</p>
+        <div className="max-w-xl mx-auto py-8">
+          <ErrorState message={error} onRetry={() => void fetchProfileDirectly()} />
         </div>
       </Layout>
     );
@@ -212,14 +182,13 @@ export default function EditProfilePage() {
   if (!profile) {
     return (
       <Layout>
-        <div className="text-center py-24 text-gray-600">
-          <p className="mb-4">No profile found. You need to create a profile first.</p>
-          <button
-            onClick={() => window.location.href = '/profile'}
-            className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white transition-colors"
-          >
-            Go to Profile Page
-          </button>
+        <div className="max-w-xl mx-auto py-8">
+          <EmptyState
+            title="Profile not found"
+            description="Sign in again to access your profile settings."
+            actionLabel="Go home"
+            onAction={() => navigate('/home')}
+          />
         </div>
       </Layout>
     );
@@ -227,89 +196,136 @@ export default function EditProfilePage() {
 
   return (
     <Layout>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="max-w-3xl mx-auto"
-      >
-        <div className="mb-6">
-          <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-purple-600 via-pink-500 to-amber-500 bg-clip-text text-transparent">
-            Edit Profile
-          </h1>
-          <p className="text-sm text-gray-600 mt-1">Update your BLVerse identity and favorites.</p>
-        </div>
+      <div className="max-w-2xl mx-auto space-y-6 pb-12">
+        <PageHeader
+          title="Edit Profile"
+          subtitle="Update your display name, bio, country, and favorites."
+          actions={
+            user && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/profile/${user.username}`)}
+              >
+                <ArrowLeft size={15} /> Back to profile
+              </Button>
+            )
+          }
+        />
 
         <form
           onSubmit={handleSubmit}
-          className="bg-white rounded-3xl shadow-2xl border border-purple-50 p-6 md:p-8 space-y-6"
+          className="bg-white border border-gray-200 rounded-xl p-5 sm:p-6 space-y-5"
         >
-          <div className="grid md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Display name</label>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Input
+              label="Display name"
+              value={profile.display_name ?? ''}
+              onChange={(e) => setProfile({ ...profile, display_name: e.target.value })}
+              placeholder="Your name"
+            />
+            <Input
+              label="Country"
+              value={profile.country ?? ''}
+              onChange={(e) => setProfile({ ...profile, country: e.target.value })}
+              placeholder="Optional"
+            />
+          </div>
+
+          <Textarea
+            label="Bio"
+            value={profile.bio ?? ''}
+            onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+            rows={4}
+            placeholder="Tell fellow fans what you enjoy watching or reading..."
+          />
+
+          <TagInput
+            label="Favorite BL dramas"
+            values={profile.favorite_dramas || []}
+            onChange={(vals) => setProfile({ ...profile, favorite_dramas: vals })}
+            placeholder="Type a drama title and press Enter"
+          />
+
+          <TagInput
+            label="Favorite couples / ships"
+            values={profile.favorite_ships || []}
+            onChange={(vals) => setProfile({ ...profile, favorite_ships: vals })}
+            placeholder="Type a ship name and press Enter"
+          />
+
+          <div className="p-4 rounded-lg border border-gray-200 bg-gray-50 space-y-3">
+            <label className="flex items-start gap-3 cursor-pointer">
               <input
-                type="text"
-                value={profile.display_name ?? ''}
-                onChange={(e) => setProfile({ ...profile, display_name: e.target.value })}
-                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent"
+                type="checkbox"
+                checked={profile.weekly_digest}
+                onChange={(e) => setProfile({ ...profile, weekly_digest: e.target.checked })}
+                className="mt-1 w-4 h-4 accent-[#C2255C] rounded border-gray-300"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Country</label>
-              <input
-                type="text"
-                value={profile.country ?? ''}
-                onChange={(e) => setProfile({ ...profile, country: e.target.value })}
-                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent"
-              />
+              <div>
+                <div className="text-sm font-semibold text-gray-900">
+                  Weekly &ldquo;What&apos;s Hot&rdquo; Email Digest
+                </div>
+                <p className="text-xs text-gray-600 mt-0.5">
+                  Receive a Monday roundup of top Community posts, trending fanfics, and leading Ships.
+                </p>
+              </div>
+            </label>
+
+            <div className="flex flex-wrap items-center gap-3 pl-7">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={digestSending}
+                onClick={async () => {
+                  try {
+                    setDigestSending(true);
+                    setDigestStatus(null);
+                    const res = await sendTestWeeklyDigest();
+                    setDigestStatus(`Sent this week's digest to ${res.sentTo || 'your email'}.`);
+                  } catch (err: any) {
+                    setDigestStatus(err?.message || 'Could not send digest email right now.');
+                  } finally {
+                    setDigestSending(false);
+                  }
+                }}
+              >
+                <Mail size={14} />
+                {digestSending ? 'Sending...' : 'Send me this week’s digest now'}
+              </Button>
+              {digestStatus && (
+                <span className="text-xs text-gray-700">{digestStatus}</span>
+              )}
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Bio</label>
-            <textarea
-              value={profile.bio ?? ''}
-              onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-              rows={4}
-              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent resize-none"
-            />
-          </div>
-
-          <div className="grid md:grid-cols-2 gap-6">
-            <TagInput
-              label="Favorite BL dramas"
-              values={profile.favorite_dramas || []}
-              onChange={(vals) => setProfile({ ...profile, favorite_dramas: vals })}
-              placeholder="Type a title (spaces allowed)"
-            />
-            <TagInput
-              label="Favorite couples / ships"
-              values={profile.favorite_ships || []}
-              onChange={(vals) => setProfile({ ...profile, favorite_ships: vals })}
-              placeholder="Type a ship name (spaces allowed)"
-            />
-          </div>
-
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pt-2">
-            <div className="text-xs text-gray-500">
-              These fields map to future backend profile properties so you can swap in a real API later.
-            </div>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-purple-500 via-pink-500 to-amber-400 text-white text-sm font-semibold shadow-lg hover:shadow-xl disabled:opacity-70 disabled:cursor-not-allowed transition-all"
+          {error && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-rose-tint border border-rose/30 text-sm text-rose font-medium"
             >
-              {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} 
-              <span>{saving ? 'Saving...' : 'Save changes'}</span>
-            </button>
-          </div>
-
-          {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
-          {success && !error && (
-            <p className="text-xs text-emerald-600 mt-1">Profile updated successfully.</p>
+              {error}
+            </div>
           )}
+
+          {success && !error && (
+            <div
+              role="status"
+              className="p-3 rounded-lg bg-gray-50 border border-gray-200 text-sm text-gray-900 font-medium"
+            >
+              Profile updated.
+            </div>
+          )}
+
+          <div className="pt-2 flex justify-end">
+            <Button type="submit" variant="primary" disabled={saving}>
+              <Save size={16} />
+              <span>{saving ? 'Saving...' : 'Save changes'}</span>
+            </Button>
+          </div>
         </form>
-      </motion.div>
+      </div>
     </Layout>
   );
 }

@@ -1,11 +1,24 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Film, BookOpen, Newspaper, Heart, MessageCircle } from 'lucide-react';
+import { ArrowRight, BookOpen, Film, Heart, MessageCircle, Newspaper } from 'lucide-react';
 import Layout from '../components/Layout';
 import { fetchCommunityPosts } from '../api/community';
 import { fetchStories } from '../api/stories';
 import { fetchDramas } from '../api/dramas';
 import { fetchBLNews } from '../api/news';
+import { API_ORIGIN } from '../api/client';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  ListRow,
+  LoadingState,
+  PageHeader,
+  Tabs,
+  type TabItem,
+} from '../components/ui';
+
+type FeedFilter = 'all' | 'posts' | 'dramas' | 'stories' | 'news';
 
 type FeedItem = {
   id: string;
@@ -24,15 +37,40 @@ type FeedItem = {
   route?: string;
 };
 
+const FILTER_TABS: TabItem<FeedFilter>[] = [
+  { value: 'all', label: 'All' },
+  { value: 'posts', label: 'Posts' },
+  { value: 'dramas', label: 'Dramas' },
+  { value: 'stories', label: 'Stories' },
+  { value: 'news', label: 'News' },
+];
+
+const TYPE_LABELS: Record<FeedItem['type'], string> = {
+  drama: 'Drama',
+  story: 'Story',
+  news: 'News',
+  ship: 'Ship',
+  post: 'Community Post',
+};
+
+function resolveFeedImage(url?: string) {
+  if (!url) return undefined;
+  if (url.startsWith('/api/')) return `${API_ORIGIN}${url}`;
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    return `${API_ORIGIN}/api/news/image?url=${encodeURIComponent(url)}`;
+  }
+  return url;
+}
+
 export default function Feed() {
   const navigate = useNavigate();
   const [feedItems, setFeedItems] = useState<FeedItem[]>([]);
-  const [filter, setFilter] = useState<string>('all');
+  const [filter, setFilter] = useState<FeedFilter>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchFeed();
+    void fetchFeed();
   }, [filter]);
 
   const fetchFeed = async () => {
@@ -40,39 +78,46 @@ export default function Feed() {
     setError(null);
     try {
       const items: FeedItem[] = [];
+      let succeededCount = 0;
 
-      // Community posts from backend
       if (filter === 'all' || filter === 'posts') {
         try {
           const posts = await fetchCommunityPosts(10);
+          succeededCount++;
           items.push(
             ...posts.map((p) => ({
-              id: p._id,
+              id: `post-${p._id}`,
               type: 'post' as const,
-              title: `Post by ${p.user?.profile?.fullName || p.user?.username || 'User'}`,
-              description: p.content,
+              title: `Post by ${p.user?.profile?.fullName || p.user?.username || 'Reader'}`,
+              description: p.hasSpoiler
+                ? `Spoiler shielded${p.spoilerLabel ? `: ${p.spoilerLabel}` : ''}`
+                : p.content,
               created_at: p.createdAt,
               author: p.user
-                ? { id: p.user._id, username: p.user.username, display_name: p.user.profile?.fullName }
+                ? {
+                    id: p.user._id,
+                    username: p.user.username,
+                    display_name: p.user.profile?.fullName,
+                  }
                 : undefined,
               likes_count: p.likesCount || 0,
               comments_count: p.commentsCount || 0,
-              route: '/community',
+              route: `/community?post=${p._id}`,
             }))
           );
         } catch {}
       }
 
-      // Dramas from backend (no deep details page, route to /bldb)
       if (filter === 'all' || filter === 'dramas') {
         try {
           const dramas = await fetchDramas(5);
+          succeededCount++;
           items.push(
             ...dramas.map((d) => ({
-              id: d._id,
+              id: `drama-${d._id}`,
               type: 'drama' as const,
               title: d.title,
-              description: d.description || '',
+              description: d.description || 'Explore series details in BLDB.',
               image: d.imageUrl || undefined,
               created_at: new Date().toISOString(),
               route: '/bldb',
@@ -81,37 +126,37 @@ export default function Feed() {
         } catch {}
       }
 
-      // Stories from backend
       if (filter === 'all' || filter === 'stories') {
         try {
           const stories = await fetchStories(5);
+          succeededCount++;
           items.push(
             ...stories.map((s) => ({
-              id: s._id,
+              id: `story-${s._id}`,
               type: 'story' as const,
               title: s.title,
-              description: s.content.substring(0, 150) + '...',
+              description: s.content.substring(0, 160) + (s.content.length > 160 ? '...' : ''),
               created_at: s.createdAt,
               author: s.author ? { id: s.author._id, username: s.author.username } : undefined,
               likes_count: s.likesCount || 0,
-              route: '/fanfiction',
+              route: '/works',
             }))
           );
         } catch {}
       }
 
-      // News (external API)
       if (filter === 'all' || filter === 'news') {
         try {
           const data = await fetchBLNews();
+          succeededCount++;
           const news = (data.articles || []).slice(0, 5);
           items.push(
             ...news.map((n: any, idx: number) => ({
-              id: String(idx),
+              id: `news-${n.id || idx}`,
               type: 'news' as const,
               title: n.title,
-              description: (n.description || n.content || '').toString().slice(0, 150) + '...',
-              image: n.image_url || undefined,
+              description: (n.description || n.content || '').toString().slice(0, 160),
+              image: resolveFeedImage(n.image_url),
               created_at: n.pubDate || new Date().toISOString(),
               route: '/news',
             }))
@@ -119,36 +164,33 @@ export default function Feed() {
         } catch {}
       }
 
-      // Sort by creation date (newest first)
+      if (succeededCount === 0) {
+        setError('Could not reach any feed sources right now.');
+      }
+
       items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
       setFeedItems(items);
-    } catch (error) {
-      console.error('Error fetching feed:', error);
+    } catch (err) {
+      console.error('Error fetching feed:', err);
       setError('Failed to load feed. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  const getIcon = (type: string) => {
+  const getIcon = (type: FeedItem['type']) => {
     switch (type) {
-      case 'drama': return Film;
-      case 'story': return BookOpen;
-      case 'news': return Newspaper;
-      case 'ship': return Heart;
-      case 'post': return MessageCircle;
-      default: return Film;
-    }
-  };
-
-  const getColor = (type: string) => {
-    switch (type) {
-      case 'drama': return 'from-purple-500 to-pink-500';
-      case 'story': return 'from-teal-500 to-green-500';
-      case 'news': return 'from-orange-500 to-yellow-500';
-      case 'ship': return 'from-pink-500 to-red-500';
-      case 'post': return 'from-blue-500 to-indigo-500';
-      default: return 'from-blue-500 to-purple-500';
+      case 'drama':
+        return Film;
+      case 'story':
+        return BookOpen;
+      case 'news':
+        return Newspaper;
+      case 'ship':
+        return Heart;
+      case 'post':
+      default:
+        return MessageCircle;
     }
   };
 
@@ -165,69 +207,53 @@ export default function Feed() {
     navigate(`/profile/${authorId}`);
   };
 
+  const featured = feedItems[0];
+  const restItems = feedItems.slice(1);
+
   return (
     <Layout>
-      <div className="max-w-6xl mx-auto space-y-8">
-        <div className="text-center space-y-2">
-          <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-500 bg-clip-text text-transparent">
-            Your Feed
-          </h1>
-          <p className="text-gray-600">Aggregated content from across BLVerse</p>
-        </div>
+      <div className="max-w-5xl mx-auto space-y-8 pb-12">
+        <PageHeader
+          kicker="All Dispatches"
+          title="Your Feed"
+          subtitle="Recent posts, dramas, stories, and news combined into one clean stream."
+          actions={
+            <Button variant="outline" size="sm" onClick={() => void fetchFeed()}>
+              Refresh feed
+            </Button>
+          }
+        />
 
-        <div className="flex flex-wrap gap-3 justify-center">
-          {['all', 'posts', 'dramas', 'stories', 'news'].map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`px-6 py-2 rounded-full font-semibold transition-all duration-300 ${
-                filter === f
-                  ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white shadow-lg'
-                  : 'bg-white text-gray-700 hover:shadow-md border border-gray-200'
-              }`}
-            >
-              {f.charAt(0).toUpperCase() + f.slice(1)}
-            </button>
-          ))}
-        </div>
-
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-center">
-            <p className="text-red-600">{error}</p>
-            <button
-              onClick={fetchFeed}
-              className="mt-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-            >
-              Retry
-            </button>
-          </div>
-        )}
+        <Tabs
+          items={FILTER_TABS}
+          value={filter}
+          onChange={setFilter}
+          ariaLabel="Filter feed by type"
+        />
 
         {loading ? (
-          <div className="flex items-center justify-center h-96">
-            <div className="flex flex-col items-center space-y-4">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600" />
-              <p className="text-gray-600">Loading your feed...</p>
-            </div>
-          </div>
+          <LoadingState label="Assembling your feed..." />
+        ) : error && feedItems.length === 0 ? (
+          <ErrorState message={error} onRetry={() => void fetchFeed()} />
+        ) : feedItems.length === 0 ? (
+          <EmptyState
+            icon={<Newspaper size={20} />}
+            title="No content available yet"
+            description="Nothing has been posted in this section yet. Check back soon or start a thread in Community."
+            actionLabel="Go to Community"
+            onAction={() => navigate('/community')}
+          />
         ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {feedItems.map((item, index) => {
-              const Icon = getIcon(item.type);
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => handleItemClick(item)}
-                  className="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 cursor-pointer"
-                  style={{
-                    animationDelay: `${index * 100}ms`,
-                  }}
-                >
-                  {item.image && (
-                    <div className="h-48 bg-gradient-to-br from-gray-200 to-gray-300 flex items-center justify-center overflow-hidden">
+          <div className="space-y-10">
+            {/* Lead Featured Item */}
+            {featured && (
+              <article className="border border-ink/25 bg-surface rounded-[4px] p-6 sm:p-8">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                  {featured.image && (
+                    <div className="md:col-span-5 border border-ink/15 rounded-[4px] overflow-hidden bg-paper-alt aspect-[4/3]">
                       <img
-                        src={item.image}
-                        alt={item.title}
+                        src={featured.image}
+                        alt={featured.title}
                         className="w-full h-full object-cover"
                         onError={(e) => {
                           (e.target as HTMLImageElement).style.display = 'none';
@@ -235,65 +261,129 @@ export default function Feed() {
                       />
                     </div>
                   )}
-                  <div className="p-6 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gradient-to-r ${getColor(item.type)} text-white text-sm font-semibold`}>
-                        <Icon size={16} />
-                        <span>{item.type}</span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        {item.likes_count !== undefined && (
-                          <div className="flex items-center gap-1 text-gray-500 text-sm">
-                            <Heart size={14} />
-                            <span>{item.likes_count}</span>
-                          </div>
-                        )}
-                        {item.comments_count !== undefined && (
-                          <div className="flex items-center gap-1 text-gray-500 text-sm">
-                            <MessageCircle size={14} />
-                            <span>{item.comments_count}</span>
-                          </div>
-                        )}
-                      </div>
+
+                  <div className={featured.image ? 'md:col-span-7 space-y-4' : 'md:col-span-12 space-y-4'}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs uppercase tracking-wider font-semibold">
+                      <span className="inline-flex items-center gap-1.5 text-tomato">
+                        Lead Story • {TYPE_LABELS[featured.type]}
+                      </span>
+                      <span className="text-muted">
+                        {new Date(featured.created_at).toLocaleDateString()}
+                      </span>
                     </div>
-                    <h3 className="text-xl font-bold text-gray-800 line-clamp-2">
-                      {item.title}
-                    </h3>
-                    <p className="text-gray-600 line-clamp-3 text-sm">
-                      {item.description}
+
+                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-ink leading-tight">
+                      {featured.title}
+                    </h2>
+
+                    <p className="font-serif text-lg text-ink/85 leading-relaxed line-clamp-3">
+                      {featured.description}
                     </p>
-                    <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                      {item.author && (
-                        <button
-                          onClick={(e) => handleAuthorClick(e, item.author!.id)}
-                          className="flex items-center gap-2 text-sm text-gray-600 hover:text-purple-600 transition-colors"
-                        >
-                          <div className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-xs font-bold">
-                            {(item.author.display_name || item.author.username)[0]?.toUpperCase()}
-                          </div>
-                          <span className="font-medium">
-                            {item.author.display_name || item.author.username}
+
+                    <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-ink/15">
+                      <div className="flex items-center gap-4 text-sm text-muted">
+                        {featured.author && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleAuthorClick(e, featured.author!.id)}
+                            className="min-h-[44px] inline-flex items-center font-semibold text-cobalt hover:underline"
+                          >
+                            By {featured.author.display_name || featured.author.username}
+                          </button>
+                        )}
+                        {featured.likes_count !== undefined && (
+                          <span className="inline-flex items-center gap-1">
+                            <Heart size={15} /> {featured.likes_count}
                           </span>
-                        </button>
-                      )}
-                      <p className="text-xs text-gray-500">
-                        {new Date(item.created_at).toLocaleDateString()}
-                      </p>
+                        )}
+                        {featured.comments_count !== undefined && (
+                          <span className="inline-flex items-center gap-1">
+                            <MessageCircle size={15} /> {featured.comments_count}
+                          </span>
+                        )}
+                      </div>
+
+                      <Button variant="primary" size="sm" onClick={() => handleItemClick(featured)}>
+                        Open {TYPE_LABELS[featured.type]}
+                        <ArrowRight size={15} />
+                      </Button>
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
+              </article>
+            )}
 
-        {!loading && !error && feedItems.length === 0 && (
-          <div className="text-center py-12">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
-              <Newspaper className="text-gray-400" size={32} />
-            </div>
-            <p className="text-gray-500 text-lg font-medium mb-2">No content available yet</p>
-            <p className="text-gray-400 text-sm">Check back later or create some content!</p>
+            {/* Clean Editorial List */}
+            {restItems.length > 0 && (
+              <section aria-labelledby="feed-list-heading" className="space-y-2">
+                <div className="flex items-baseline justify-between border-b border-ink pb-2">
+                  <h2 id="feed-list-heading" className="font-display text-xl font-bold text-ink">
+                    More in the Stream
+                  </h2>
+                  <span className="text-xs uppercase tracking-wider font-semibold text-muted tabular-nums">
+                    {restItems.length} {restItems.length === 1 ? 'item' : 'items'}
+                  </span>
+                </div>
+
+                <div>
+                  {restItems.map((item) => {
+                    const Icon = getIcon(item.type);
+                    return (
+                      <ListRow
+                        key={item.id}
+                        onClick={() => handleItemClick(item)}
+                        meta={
+                          <span className="inline-flex items-center gap-2">
+                            <span className="text-tomato">{TYPE_LABELS[item.type]}</span>
+                            <span>•</span>
+                            <span>{new Date(item.created_at).toLocaleDateString()}</span>
+                            {item.author && (
+                              <>
+                                <span>•</span>
+                                <span>{item.author.display_name || item.author.username}</span>
+                              </>
+                            )}
+                          </span>
+                        }
+                        title={item.title}
+                        subtitle={item.description}
+                        leading={
+                          item.image ? (
+                            <img
+                              src={item.image}
+                              alt={item.title}
+                              className="w-16 h-16 object-cover rounded-[4px] border border-ink/15 bg-paper-alt"
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <span className="w-10 h-10 rounded-[4px] border border-ink/20 bg-surface text-ink inline-flex items-center justify-center">
+                              <Icon size={18} />
+                            </span>
+                          )
+                        }
+                        trailing={
+                          <div className="flex items-center gap-3 text-sm text-muted">
+                            {item.likes_count !== undefined && (
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <Heart size={15} /> {item.likes_count}
+                              </span>
+                            )}
+                            {item.comments_count !== undefined && (
+                              <span className="inline-flex items-center gap-1 tabular-nums">
+                                <MessageCircle size={15} /> {item.comments_count}
+                              </span>
+                            )}
+                            <ArrowRight size={16} className="text-ink" />
+                          </div>
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
         )}
       </div>

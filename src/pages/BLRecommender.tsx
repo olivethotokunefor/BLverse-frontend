@@ -1,89 +1,89 @@
 import { useNavigate } from 'react-router-dom';
-import { Bot, Sparkles, Film, Star, MessageCircle, Clock } from 'lucide-react';
+import { Bot, Film, MessageCircle, Send, Star } from 'lucide-react';
 import Layout from '../components/Layout';
+import { Button } from '../components/ui';
 
 export default function BLRecommender() {
   const navigate = useNavigate();
 
   return (
     <Layout>
-      <div className="max-w-3xl mx-auto py-8 px-4 space-y-8">
-        <div className="bg-white rounded-3xl shadow-xl border border-purple-100 overflow-hidden">
-          {/* Gradient Header */}
-          <div className="bg-gradient-to-r from-purple-600 via-pink-500 to-rose-500 p-8 md:p-10 text-white text-center space-y-4">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/20 backdrop-blur-sm text-xs font-bold uppercase tracking-wider">
-              <Clock size={14} /> Coming Soon
+      <div className="max-w-3xl mx-auto h-[calc(100dvh-9rem)] md:h-[calc(100dvh-5rem)] flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
+        {/* Chat Header */}
+        <header className="px-4 py-3 border-b border-gray-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-rose-tint text-rose flex items-center justify-center shrink-0">
+              <Bot size={20} />
             </div>
-
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-lg">
-              <Bot size={34} />
+            <div>
+              <h1 className="text-base font-bold text-gray-900 leading-tight">
+                BLVerse AI Chat
+              </h1>
+              <p className="text-xs text-gray-500">Coming soon</p>
             </div>
+          </div>
+          <span className="px-2.5 py-1 rounded-md bg-gray-100 text-gray-700 text-xs font-medium">
+            In development
+          </span>
+        </header>
 
-            <h1 className="text-3xl md:text-4xl font-extrabold">
-              BLVerse AI Recommender
-            </h1>
-
-            <p className="text-sm md:text-base text-white/90 max-w-lg mx-auto leading-relaxed">
-              We’re building a smart BL &amp; danmei companion that recommends dramas tailored to your
-              favorite countries, tropes, and watch mood. Launching soon!
-            </p>
+        {/* Conversation Area */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-gray-50">
+          <div className="flex justify-start">
+            <div className="max-w-md bg-white border border-gray-200 rounded-2xl rounded-tl-sm px-4 py-3 space-y-2">
+              <p className="text-base text-gray-900 leading-relaxed">
+                AI drama chat is coming soon. It will suggest BL and danmei shows based on your
+                favorite countries, tropes, and mood.
+              </p>
+              <p className="text-xs text-gray-500">BLVerse Assistant</p>
+            </div>
           </div>
 
-          {/* Meanwhile CTA section */}
-          <div className="p-6 md:p-8 space-y-6">
-            <div className="text-center space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-600">
-                <Sparkles size={13} /> In the meantime
+          <div className="flex justify-start">
+            <div className="max-w-md bg-white border border-gray-200 rounded-2xl rounded-tl-sm px-4 py-3.5 space-y-3">
+              <p className="text-sm font-semibold text-gray-900">
+                While AI chat is being built, you can explore recs here:
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button variant="outline" size="sm" fullWidth onClick={() => navigate('/bldb')}>
+                  <Film size={15} /> Search Drama Database
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  fullWidth
+                  onClick={() => navigate('/editors-picks')}
+                >
+                  <Star size={15} /> Browse Editor&apos;s Picks
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  fullWidth
+                  onClick={() => navigate('/community?category=rec')}
+                >
+                  <MessageCircle size={15} /> Ask Fans in Community
+                </Button>
               </div>
-              <h2 className="text-lg font-bold text-gray-900">
-                Discover your next obsession right now
-              </h2>
-            </div>
-
-            <div className="grid sm:grid-cols-3 gap-4">
-              <button
-                type="button"
-                onClick={() => navigate('/bldb')}
-                className="p-4 rounded-2xl border border-purple-100 bg-purple-50/50 hover:bg-purple-100/70 text-left space-y-2 transition group"
-              >
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 text-white flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <Film size={20} />
-                </div>
-                <div className="font-bold text-sm text-gray-900">Search BLDB</div>
-                <p className="text-xs text-gray-600">
-                  Browse dramas, trailers, cast, and streaming platforms.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate('/editors-picks')}
-                className="p-4 rounded-2xl border border-amber-100 bg-amber-50/50 hover:bg-amber-100/70 text-left space-y-2 transition group"
-              >
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <Star size={20} />
-                </div>
-                <div className="font-bold text-sm text-gray-900">Editors’ Picks</div>
-                <p className="text-xs text-gray-600">
-                  Handpicked starter lists and top-rated BL recommendations.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate('/community?category=rec')}
-                className="p-4 rounded-2xl border border-pink-100 bg-pink-50/50 hover:bg-pink-100/70 text-left space-y-2 transition group"
-              >
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-pink-500 to-rose-500 text-white flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <MessageCircle size={20} />
-                </div>
-                <div className="font-bold text-sm text-gray-900">Ask the Fandom</div>
-                <p className="text-xs text-gray-600">
-                  Check community recs or ask fellow fans what to watch next.
-                </p>
-              </button>
             </div>
           </div>
+        </div>
+
+        {/* Disabled Chat Input Bar */}
+        <div className="p-3 border-t border-gray-200 bg-white flex items-center gap-2 shrink-0">
+          <label htmlFor="ai-chat-placeholder" className="sr-only">
+            Message AI assistant (coming soon)
+          </label>
+          <input
+            id="ai-chat-placeholder"
+            type="text"
+            disabled
+            placeholder="AI recommendations coming soon..."
+            className="flex-1 min-h-[44px] px-3.5 py-2 text-base rounded-lg border border-gray-200 bg-gray-50 text-gray-500 cursor-not-allowed"
+          />
+          <Button variant="primary" size="sm" disabled aria-label="Send message (disabled)">
+            <Send size={16} />
+          </Button>
         </div>
       </div>
     </Layout>

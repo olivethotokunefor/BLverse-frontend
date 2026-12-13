@@ -21,9 +21,17 @@ function InlineSpoiler({
   if (revealed) {
     return (
       <span
+        role="button"
+        tabIndex={0}
         onClick={() => setRevealed(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setRevealed(false);
+          }
+        }}
         title="Click to hide spoiler"
-        className="inline px-1.5 py-0.5 rounded bg-purple-100/80 text-gray-800 cursor-pointer transition-colors"
+        className="inline px-1.5 py-0.5 rounded bg-gray-100 border border-gray-300 text-gray-900 cursor-pointer transition-colors"
       >
         <Tokens text={content} onMentionClick={onMentionClick} onTagClick={onTagClick} />
       </span>
@@ -38,12 +46,10 @@ function InlineSpoiler({
         setRevealed(true);
       }}
       title="Spoiler — click to reveal"
-      className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-md bg-gray-800 text-gray-800 hover:bg-gray-700 select-none transition-colors align-baseline relative group"
+      className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded bg-gray-900 text-white hover:bg-gray-800 select-none transition-colors align-baseline text-xs font-medium"
     >
-      <span className="blur-[5px] text-white/80 pointer-events-none">{content}</span>
-      <span className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold text-white/90 gap-1">
-        <Eye size={11} /> Spoiler
-      </span>
+      <Eye size={12} />
+      <span>Reveal spoiler</span>
     </button>
   );
 }
@@ -72,7 +78,7 @@ function Tokens({
         <button
           key={`${start}-m`}
           type="button"
-          className="text-blue-600 hover:underline font-medium"
+          className="text-rose hover:underline font-medium"
           onClick={(e) => {
             e.stopPropagation();
             onMentionClick(token);
@@ -86,7 +92,7 @@ function Tokens({
         <button
           key={`${start}-t`}
           type="button"
-          className="text-purple-600 hover:underline font-medium"
+          className="text-rose hover:underline font-medium"
           onClick={(e) => {
             e.stopPropagation();
             onTagClick(token);
@@ -150,4 +156,3 @@ export default function RichTextRenderer({ text, onMentionClick, onTagClick }: P
     </span>
   );
 }
-

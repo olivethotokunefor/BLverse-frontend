@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Sparkles, Check, ArrowRight, ArrowLeft, Globe, Heart, Users, UserPlus, UserCheck, X } from 'lucide-react';
+import { ArrowLeft, Check, UserCheck, UserPlus, X } from 'lucide-react';
 import { completeOnboarding, fetchSuggestedUsers, toggleFollowUser, type UserProfile } from '../api/users';
 import { resolveMediaUrl } from '../utils/media';
+import { Button } from './ui';
 
 const BL_REGIONS = [
-  { id: 'Thailand', label: 'Thai BL', emoji: '🇹🇭' },
-  { id: 'South Korea', label: 'Korean BL', emoji: '🇰🇷' },
-  { id: 'Japan', label: 'Japanese BL', emoji: '🇯🇵' },
-  { id: 'Taiwan', label: 'Taiwanese BL', emoji: '🇹🇼' },
-  { id: 'China', label: 'Danmei / Chinese', emoji: '🇨🇳' },
-  { id: 'Philippines', label: 'Pinoy BL', emoji: '🇵🇭' },
-  { id: 'International', label: 'Western / Global', emoji: '🌍' },
+  { id: 'Thailand', label: 'Thai BL' },
+  { id: 'South Korea', label: 'Korean BL' },
+  { id: 'Japan', label: 'Japanese BL' },
+  { id: 'Taiwan', label: 'Taiwanese BL' },
+  { id: 'China', label: 'Danmei / Chinese' },
+  { id: 'Philippines', label: 'Pinoy BL' },
+  { id: 'International', label: 'Western / Global' },
 ];
 
 const BL_TROPES = [
@@ -39,16 +40,25 @@ export default function OnboardingModal({ username, onCompleted }: Props) {
   const [selectedGenres, setSelectedGenres] = useState<string[]>(['Enemies to Lovers', 'Slow Burn']);
   const [suggested, setSuggested] = useState<UserProfile[]>([]);
   const [loadingSuggested, setLoadingSuggested] = useState(false);
+  const [suggestedError, setSuggestedError] = useState<string | null>(null);
   const [followedIds, setFollowedIds] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (step !== 3 || suggested.length > 0) return;
+  const loadSuggested = () => {
     setLoadingSuggested(true);
+    setSuggestedError(null);
     void fetchSuggestedUsers(8)
       .then((list) => setSuggested(list))
-      .catch(() => setSuggested([]))
+      .catch(() => {
+        setSuggested([]);
+        setSuggestedError('Could not load fan suggestions right now.');
+      })
       .finally(() => setLoadingSuggested(false));
+  };
+
+  useEffect(() => {
+    if (step !== 3 || suggested.length > 0) return;
+    loadSuggested();
   }, [step, suggested.length]);
 
   const toggleItem = (list: string[], setList: (v: string[]) => void, item: string) => {
@@ -87,164 +97,149 @@ export default function OnboardingModal({ username, onCompleted }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden border border-purple-100">
-        {/* Top gradient banner */}
-        <div className="bg-gradient-to-r from-purple-600 via-pink-500 to-amber-500 p-6 text-white relative">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="onboarding-title"
+      className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+    >
+      <div className="bg-white border border-gray-200 rounded-xl max-w-lg w-full overflow-hidden">
+        <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-rose">
+              Step {step} of 3 · @{username}
+            </p>
+            <h2 id="onboarding-title" className="text-lg font-bold text-gray-900">
+              {step === 1 && 'Which BL regions do you watch most?'}
+              {step === 2 && 'Which tropes and genres do you like?'}
+              {step === 3 && 'Follow fans to fill your feed'}
+            </h2>
+          </div>
+
           <button
             type="button"
             onClick={() => void handleFinish(true)}
             disabled={saving}
-            className="absolute top-4 right-4 p-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white transition"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
+            aria-label="Skip setup"
             title="Skip setup"
           >
-            <X size={16} />
+            <X size={20} />
           </button>
-
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-semibold mb-2">
-            <Sparkles size={13} /> Welcome @{username}
-          </div>
-          <h2 className="text-2xl font-extrabold">Customize Your BLVerse</h2>
-          <p className="text-xs text-white/90 mt-1">
-            Step {step} of 3 — help us tailor your feed and recommendations
-          </p>
-
-          {/* Progress bar */}
-          <div className="grid grid-cols-3 gap-2 mt-4">
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className={`h-1.5 rounded-full transition-all ${
-                  n <= step ? 'bg-white' : 'bg-white/30'
-                }`}
-              />
-            ))}
-          </div>
         </div>
 
-        {/* Step Body */}
-        <div className="p-6 space-y-5">
+        <div className="grid grid-cols-3 bg-gray-100">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className={`h-1 ${n <= step ? 'bg-rose' : 'bg-transparent'}`} />
+          ))}
+        </div>
+
+        <div className="p-6 space-y-6">
           {step === 1 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-gray-900 font-bold">
-                <Globe size={18} className="text-purple-600" />
-                <span>Which BL regions do you watch most?</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {BL_REGIONS.map((r) => {
-                  const active = selectedCountries.includes(r.id);
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => toggleItem(selectedCountries, setSelectedCountries, r.id)}
-                      className={`flex items-center gap-2 p-3 rounded-2xl border text-left text-xs font-semibold transition-all ${
-                        active
-                          ? 'bg-purple-50 border-purple-500 text-purple-900 ring-2 ring-purple-400/30 shadow-xs'
-                          : 'bg-white border-gray-200 text-gray-700 hover:border-purple-200'
-                      }`}
-                    >
-                      <span className="text-lg">{r.emoji}</span>
-                      <span className="flex-1 truncate">{r.label}</span>
-                      {active && <Check size={14} className="text-purple-600 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {BL_REGIONS.map((r) => {
+                const active = selectedCountries.includes(r.id);
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleItem(selectedCountries, setSelectedCountries, r.id)}
+                    className={`min-h-[44px] px-4 py-2.5 rounded-lg border text-left text-base font-medium flex items-center justify-between gap-2 transition-colors ${
+                      active
+                        ? 'bg-rose-tint text-rose border-rose font-semibold'
+                        : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <span>{r.label}</span>
+                    {active && <Check size={16} />}
+                  </button>
+                );
+              })}
             </div>
           )}
 
           {step === 2 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-gray-900 font-bold">
-                <Heart size={18} className="text-pink-500" />
-                <span>Pick your favorite tropes & genres</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {BL_TROPES.map((trope) => {
-                  const active = selectedGenres.includes(trope);
-                  return (
-                    <button
-                      key={trope}
-                      type="button"
-                      onClick={() => toggleItem(selectedGenres, setSelectedGenres, trope)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border transition-all ${
-                        active
-                          ? 'bg-gradient-to-r from-purple-600 to-pink-500 text-white border-transparent shadow-sm'
-                          : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-purple-300'
-                      }`}
-                    >
-                      {active && <Check size={12} />}
-                      <span>{trope}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="flex flex-wrap gap-2">
+              {BL_TROPES.map((trope) => {
+                const active = selectedGenres.includes(trope);
+                return (
+                  <button
+                    key={trope}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleItem(selectedGenres, setSelectedGenres, trope)}
+                    className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                      active
+                        ? 'bg-rose-tint text-rose border-rose font-semibold'
+                        : 'bg-white text-gray-800 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    {active && <Check size={14} />}
+                    <span>{trope}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
           {step === 3 && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-gray-900 font-bold">
-                <Users size={18} className="text-purple-600" />
-                <span>Follow fellow fans to fill your Following feed</span>
-              </div>
-
+            <div>
               {loadingSuggested ? (
-                <div className="py-8 text-center text-sm text-gray-500">Finding BLVerse fans...</div>
+                <div className="py-8 text-center text-base text-gray-500">Finding fans...</div>
+              ) : suggestedError ? (
+                <div className="py-6 text-center space-y-3">
+                  <p className="text-base text-rose">{suggestedError}</p>
+                  <Button variant="outline" size="sm" onClick={loadSuggested}>
+                    Try again
+                  </Button>
+                </div>
               ) : suggested.length === 0 ? (
-                <div className="py-8 text-center text-sm text-gray-500">
-                  You're all caught up! You can find more fans anytime in User Search.
+                <div className="py-8 text-center text-base text-gray-500">
+                  No suggestions right now. You can find people anytime in Find Friends.
                 </div>
               ) : (
-                <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                <div className="divide-y divide-gray-200 max-h-64 overflow-y-auto border-y border-gray-200">
                   {suggested.map((u) => {
                     const isFollowing = !!followedIds[u._id];
                     const name = u.profile?.fullName || u.username;
                     return (
-                      <div
-                        key={u._id}
-                        className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-gray-100 bg-gray-50/70"
-                      >
+                      <div key={u._id} className="flex items-center justify-between gap-3 py-3">
                         <div className="flex items-center gap-3 min-w-0">
                           {u.profile?.avatar ? (
                             <img
                               src={resolveMediaUrl(u.profile.avatar)}
                               alt={name}
-                              className="w-10 h-10 rounded-full object-cover shrink-0"
+                              className="w-10 h-10 rounded-full object-cover border border-gray-200 shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                            <div className="w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center font-semibold text-sm shrink-0">
                               {name[0]?.toUpperCase() || 'U'}
                             </div>
                           )}
                           <div className="min-w-0">
-                            <div className="text-sm font-semibold text-gray-900 truncate">{name}</div>
+                            <div className="text-base font-semibold text-gray-900 truncate">{name}</div>
                             <div className="text-xs text-gray-500 truncate">
-                              @{u.username} • {u.followersCount || 0} followers
+                              @{u.username} · {u.followersCount || 0} followers
                             </div>
                           </div>
                         </div>
 
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant={isFollowing ? 'outline' : 'primary'}
                           onClick={() => void handleFollowToggle(u._id)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition shrink-0 ${
-                            isFollowing
-                              ? 'bg-purple-100 text-purple-800 border border-purple-300'
-                              : 'bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-xs hover:shadow-md'
-                          }`}
                         >
                           {isFollowing ? (
                             <>
-                              <UserCheck size={13} /> Following
+                              <UserCheck size={14} /> Following
                             </>
                           ) : (
                             <>
-                              <UserPlus size={13} /> Follow
+                              <UserPlus size={14} /> Follow
                             </>
                           )}
-                        </button>
+                        </Button>
                       </div>
                     );
                   })}
@@ -253,44 +248,44 @@ export default function OnboardingModal({ username, onCompleted }: Props) {
             </div>
           )}
 
-          {/* Footer Controls */}
-          <div className="flex items-center justify-between pt-3 border-t border-gray-100">
-            {step > 1 ? (
-              <button
-                type="button"
-                onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                <ArrowLeft size={14} /> Back
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleFinish(true)}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-gray-200">
+            <div className="flex items-center gap-2">
+              {step > 1 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
+                >
+                  <ArrowLeft size={16} /> Back
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={saving}
-                className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2 py-1"
+                onClick={() => void handleFinish(true)}
               >
-                Skip for now
-              </button>
-            )}
+                Skip
+              </Button>
+            </div>
 
             {step < 3 ? (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
-                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-500 text-white text-xs font-bold shadow-md hover:shadow-lg transition"
               >
-                Next <ArrowRight size={14} />
-              </button>
+                Next
+              </Button>
             ) : (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 disabled={saving}
                 onClick={() => void handleFinish(false)}
-                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-gradient-to-r from-purple-600 via-pink-500 to-amber-500 text-white text-xs font-bold shadow-md hover:shadow-lg transition disabled:opacity-60"
               >
-                {saving ? 'Saving...' : 'Enter BLVerse'} <Sparkles size={14} />
-              </button>
+                {saving ? 'Saving...' : 'Done'}
+              </Button>
             )}
           </div>
         </div>
@@ -298,4 +293,3 @@ export default function OnboardingModal({ username, onCompleted }: Props) {
     </div>
   );
 }
-

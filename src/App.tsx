@@ -10,6 +10,7 @@ import Home from './pages/Home';
 import Community from './pages/Community';
 import BLDB from './pages/BLDB';
 import WorksList from './pages/WorksList';
+import WorkOverview from './pages/WorkOverview';
 import WorkRead from './pages/WorkRead';
 import WorksCreate from './pages/WorksCreate';
 import News from './pages/News';
@@ -27,18 +28,16 @@ import BLCalendar from './pages/BLCalendar';
 import Ships from './pages/Ships';
 import BLRecommender from './pages/BLRecommender';
 import Watchlist from './pages/Watchlist';
+import BLBingo from './pages/BLBingo';
+import WatchParty from './pages/WatchParty';
 
 function LoadingSplash() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-50 via-purple-50 to-blue-50">
-      <div className="text-center space-y-4">
-        <div className="flex justify-center gap-4">
-          <div className="w-8 h-8 rounded-full bg-pink-500 animate-pulse" />
-          <div className="w-10 h-10 rounded-full bg-purple-600 animate-bounce" />
-          <div className="w-8 h-8 rounded-full bg-pink-500 animate-pulse" />
-        </div>
-        <div className="text-3xl md:text-4xl font-extrabold bg-gradient-to-r from-pink-600 via-purple-600 to-blue-600 bg-clip-text text-transparent tracking-wide">
-          BLVerse
+    <div className="min-h-screen flex items-center justify-center bg-white text-gray-900 p-4">
+      <div className="text-center space-y-3">
+        <div className="w-8 h-8 mx-auto border-2 border-gray-200 border-t-rose rounded-full animate-spin" />
+        <div className="text-2xl font-bold text-gray-900 tracking-tight">
+          BLverse
         </div>
         <div className="text-sm text-gray-600">Loading...</div>
       </div>
@@ -133,6 +132,14 @@ function App() {
             }
           />
           <Route
+            path="/works/:workId"
+            element={
+              <ProtectedRoute>
+                <WorkOverview />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/works/:workId/chapters/:chapterNumber"
             element={
               <ProtectedRoute>
@@ -193,6 +200,30 @@ function App() {
             element={
               <ProtectedRoute>
                 <EditorsPicks />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/bingo"
+            element={
+              <ProtectedRoute>
+                <BLBingo />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/watchparty"
+            element={
+              <ProtectedRoute>
+                <WatchParty />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/watchparty/:partyId"
+            element={
+              <ProtectedRoute>
+                <WatchParty />
               </ProtectedRoute>
             }
           />

@@ -2,21 +2,21 @@ import { useEffect, useState, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  Star,
-  Globe,
+  Calendar,
+  Check,
+  CornerDownRight,
+  ExternalLink,
+  Eye,
   Heart,
   MessageCircle,
-  Share2,
-  Play,
-  Check,
-  Tv,
-  Users,
-  Calendar,
-  Sparkles,
-  ExternalLink,
-  BookmarkCheck,
-  Plus,
   Minus,
+  Play,
+  Plus,
+  Share2,
+  Star,
+  Trash2,
+  Tv,
+  X,
 } from 'lucide-react';
 import Layout from '../components/Layout';
 import { getTvFullDetails } from '../api/tmdbDetails';
@@ -29,6 +29,25 @@ import {
   type DramaWatchlistStats,
   type WatchlistStatus,
 } from '../api/watchlist';
+import { fetchFeed, type CommunityPost } from '../api/community';
+import {
+  createDramaComment,
+  deleteDramaComment,
+  listDramaComments,
+  toggleDramaCommentLike,
+  type DramaComment,
+} from '../api/dramas';
+import { resolveMediaUrl } from '../utils/media';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  ListRow,
+  LoadingState,
+  PosterTile,
+  Select,
+  Textarea,
+} from '../components/ui';
 
 type DramaDetailsType = {
   id: number;
@@ -75,63 +94,88 @@ export default function DramaDetails() {
   const [error, setError] = useState<string | null>(null);
   const [showAllCast, setShowAllCast] = useState(false);
 
-  // Favorites / Watchlist state
   const [isFavorite, setIsFavorite] = useState(false);
   const [savingFav, setSavingFav] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  // Trailer modal state
   const [showTrailer, setShowTrailer] = useState(false);
 
-  // Watchlist & community stats state
   const [watchlistStats, setWatchlistStats] = useState<DramaWatchlistStats | null>(null);
   const [savingWatchlist, setSavingWatchlist] = useState(false);
+  const [taggedPosts, setTaggedPosts] = useState<CommunityPost[]>([]);
+
+  // Native per-drama comments state
+  const [comments, setComments] = useState<DramaComment[]>([]);
+  const [commentsTotal, setCommentsTotal] = useState(0);
+  const [commentText, setCommentText] = useState('');
+  const [commentEpisode, setCommentEpisode] = useState('');
+  const [commentSpoiler, setCommentSpoiler] = useState(false);
+  const [postingComment, setPostingComment] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [replyToId, setReplyToId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
+
+  const loadDetails = async () => {
+    if (!tmdbId) return;
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await getTvFullDetails(Number(tmdbId));
+      setDrama(data);
+
+      const resolvedTitle = data.name || data.original_name || '';
+      const resolvedTag = resolvedTitle.replace(/[^a-zA-Z0-9]/g, '');
+
+      if (user?._id) {
+        try {
+          const userProfile = await fetchUserById(user._id);
+          const favs = userProfile?.profile?.favoriteDramas || [];
+          setIsFavorite(
+            favs.some(
+              (f: string) =>
+                f.toLowerCase() === resolvedTitle.toLowerCase() || f === String(tmdbId)
+            )
+          );
+        } catch { }
+      }
+
+      try {
+        const stats = await getDramaWatchlistStats(Number(tmdbId));
+        setWatchlistStats(stats);
+      } catch { }
+
+      try {
+        const commentsRes = await listDramaComments(Number(tmdbId));
+        setComments(commentsRes.items || []);
+        setCommentsTotal(commentsRes.total || 0);
+      } catch {
+        setComments([]);
+        setCommentsTotal(0);
+      }
+
+      if (resolvedTag) {
+        try {
+          const feedRes = await fetchFeed({ tag: resolvedTag, limit: 5, scope: 'explore' });
+          setTaggedPosts(feedRes.items || []);
+        } catch {
+          setTaggedPosts([]);
+        }
+      }
+    } catch (err) {
+      console.error('Error loading drama details:', err);
+      setError('Failed to load drama details. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (!tmdbId) return;
-
-    let mounted = true;
-    const loadDetails = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const data = await getTvFullDetails(Number(tmdbId));
-        if (!mounted) return;
-        setDrama(data);
-
-        // Check if drama is in user's favorites
-        if (user?._id) {
-          try {
-            const userProfile = await fetchUserById(user._id);
-            const favs = userProfile?.profile?.favoriteDramas || [];
-            const title = data.name || data.original_name || '';
-            setIsFavorite(favs.some((f: string) => f.toLowerCase() === title.toLowerCase() || f === String(tmdbId)));
-          } catch {}
-        }
-
-        // Load BLVerse community watchlist stats + user's entry
-        try {
-          const stats = await getDramaWatchlistStats(Number(tmdbId));
-          if (mounted) setWatchlistStats(stats);
-        } catch {}
-      } catch (err) {
-        console.error('Error loading drama details:', err);
-        if (mounted) setError('Failed to load drama details. Please try again.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-
-    loadDetails();
-    return () => {
-      mounted = false;
-    };
+    void loadDetails();
   }, [tmdbId, user?._id]);
 
   const title = drama?.name || drama?.original_name || 'Untitled';
   const year = drama?.first_air_date ? new Date(drama.first_air_date).getFullYear() : null;
   const posterUrl = drama?.poster_path ? `https://image.tmdb.org/t/p/w500${drama.poster_path}` : null;
-  const backdropUrl = drama?.backdrop_path ? `https://image.tmdb.org/t/p/original${drama.backdrop_path}` : null;
 
   const usRating = drama?.content_ratings?.results?.find((r) => r.iso_3166_1 === 'US')?.rating;
   const trailer = drama?.videos?.results?.find(
@@ -139,7 +183,8 @@ export default function DramaDetails() {
   );
 
   const providers = (drama as any)?.['watch/providers']?.results;
-  const providerList = providers?.US?.flatrate || providers?.TH?.flatrate || providers?.GB?.flatrate || [];
+  const providerList =
+    providers?.US?.flatrate || providers?.TH?.flatrate || providers?.GB?.flatrate || [];
 
   const topCast = drama?.credits?.cast?.slice(0, 8) ?? [];
   const fullCast = drama?.credits?.cast ?? [];
@@ -150,9 +195,7 @@ export default function DramaDetails() {
     return list.slice(0, 6);
   }, [drama]);
 
-  const hashtag = useMemo(() => {
-    return title.replace(/[^a-zA-Z0-9]/g, '');
-  }, [title]);
+  const hashtag = useMemo(() => title.replace(/[^a-zA-Z0-9]/g, ''), [title]);
 
   const handleToggleFavorite = async () => {
     if (!user) {
@@ -166,7 +209,9 @@ export default function DramaDetails() {
       let updated: string[];
 
       if (isFavorite) {
-        updated = current.filter((t: string) => t.toLowerCase() !== title.toLowerCase() && t !== String(tmdbId));
+        updated = current.filter(
+          (t: string) => t.toLowerCase() !== title.toLowerCase() && t !== String(tmdbId)
+        );
         setIsFavorite(false);
       } else {
         updated = Array.from(new Set([...current, title]));
@@ -241,16 +286,13 @@ export default function DramaDetails() {
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }
-    } catch {}
+    } catch { }
   };
 
   if (loading) {
     return (
       <Layout>
-        <div className="flex flex-col items-center justify-center h-96 space-y-4">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600" />
-          <p className="text-gray-500 text-sm">Loading drama universe...</p>
-        </div>
+        <LoadingState label="Loading drama details..." />
       </Layout>
     );
   }
@@ -258,14 +300,16 @@ export default function DramaDetails() {
   if (error || !drama) {
     return (
       <Layout>
-        <div className="max-w-3xl mx-auto py-12 text-center space-y-4">
-          <p className="text-gray-700 text-lg font-medium">{error || 'Drama not found.'}</p>
-          <button
-            onClick={() => navigate('/bldb')}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-purple-600 text-white font-semibold text-sm shadow hover:bg-purple-700"
-          >
-            <ArrowLeft size={16} /> Back to BLDB Catalog
-          </button>
+        <div className="max-w-2xl mx-auto py-8 space-y-4">
+          <ErrorState
+            message={error || 'Drama not found.'}
+            onRetry={() => void loadDetails()}
+          />
+          <div className="text-center">
+            <Button variant="outline" onClick={() => navigate('/bldb')}>
+              <ArrowLeft size={16} /> Back to Drama Database
+            </Button>
+          </div>
         </div>
       </Layout>
     );
@@ -274,123 +318,107 @@ export default function DramaDetails() {
   return (
     <Layout>
       <div className="max-w-5xl mx-auto space-y-8 pb-12">
-        {/* Navigation & Action Bar */}
-        <div className="flex items-center justify-between">
-          <button
-            onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-gray-700 hover:text-purple-700 bg-white shadow-sm border border-gray-100 text-sm font-medium transition"
-          >
+        {/* Top Action Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
             <ArrowLeft size={16} /> Back
-          </button>
+          </Button>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleShare}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-gray-100 text-gray-700 hover:text-purple-600 text-xs font-semibold shadow-sm transition"
-            >
-              {copied ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
-              {copied ? 'Link Copied!' : 'Share'}
-            </button>
+            <Button variant="outline" size="sm" onClick={handleShare}>
+              {copied ? <Check size={15} className="text-rose" /> : <Share2 size={15} />}
+              {copied ? 'Copied' : 'Share'}
+            </Button>
 
-            <button
+            <Button
+              variant={isFavorite ? 'primary' : 'outline'}
+              size="sm"
               onClick={handleToggleFavorite}
               disabled={savingFav}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all ${
-                isFavorite
-                  ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-rose-200'
-                  : 'bg-white border border-rose-200 text-rose-600 hover:bg-rose-50'
-              }`}
             >
-              <Heart size={14} fill={isFavorite ? 'currentColor' : 'none'} />
-              {isFavorite ? 'In Favorites' : 'Add to Favorites'}
-            </button>
+              <Heart size={15} fill={isFavorite ? 'currentColor' : 'none'} />
+              {isFavorite ? 'Favorited' : 'Favorite'}
+            </Button>
           </div>
         </div>
 
-        {/* Hero Section */}
-        <div className="relative rounded-3xl overflow-hidden shadow-2xl bg-gray-900 text-white">
-          {backdropUrl && (
-            <img
-              src={backdropUrl}
-              alt={title}
-              className="absolute inset-0 w-full h-full object-cover opacity-35 filter blur-xs"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-r from-black/90 via-black/60 to-transparent" />
+        {/* Poster, Title, Key Facts */}
+        <section className="border border-gray-200 rounded-xl bg-white p-5 sm:p-8">
+          <div className="flex flex-col md:flex-row gap-6 md:gap-8 items-start">
+            <div className="w-44 sm:w-52 aspect-[2/3] rounded-lg overflow-hidden border border-gray-200 bg-gray-100 shrink-0 mx-auto md:mx-0">
+              {posterUrl ? (
+                <img src={posterUrl} alt={title} className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-gray-400">
+                  <Tv size={42} />
+                </div>
+              )}
+            </div>
 
-          <div className="relative z-10 p-6 md:p-10 flex flex-col md:flex-row gap-8 items-start">
-            {/* Poster Card */}
-            {posterUrl ? (
-              <div className="w-48 sm:w-56 rounded-2xl overflow-hidden shadow-2xl shrink-0 mx-auto md:mx-0 border-2 border-white/20">
-                <img src={posterUrl} alt={title} className="w-full h-auto object-cover" />
-              </div>
-            ) : (
-              <div className="w-48 h-72 rounded-2xl bg-white/10 flex items-center justify-center shrink-0 border border-white/20">
-                <Tv size={48} className="opacity-40" />
-              </div>
-            )}
-
-            {/* Info details */}
-            <div className="flex-1 space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex-1 min-w-0 space-y-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-gray-600">
                 {drama.origin_country?.[0] && (
-                  <span className="px-2.5 py-0.5 rounded-md bg-purple-500/80 text-[11px] font-bold uppercase tracking-wider">
+                  <span className="px-2.5 py-0.5 rounded-md bg-rose-tint text-rose uppercase">
                     {drama.origin_country[0]}
                   </span>
                 )}
                 {year && (
-                  <span className="flex items-center gap-1 text-xs text-white/80">
+                  <span className="inline-flex items-center gap-1">
                     <Calendar size={13} /> {year}
                   </span>
                 )}
                 {usRating && (
-                  <span className="px-2 py-0.5 rounded bg-white/20 text-[10px] font-semibold">
-                    {usRating}
+                  <span className="px-2 py-0.5 rounded bg-gray-100 text-gray-700">{usRating}</span>
+                )}
+                {drama.number_of_episodes != null && (
+                  <span>
+                    {drama.number_of_seasons
+                      ? `${drama.number_of_seasons} Season${drama.number_of_seasons > 1 ? 's' : ''} · `
+                      : ''}
+                    {drama.number_of_episodes} Episodes
                   </span>
                 )}
               </div>
 
-              <h1 className="text-3xl md:text-5xl font-black tracking-tight leading-tight">
-                {title}
-              </h1>
-
-              {drama.original_name && drama.original_name !== title && (
-                <p className="text-sm md:text-base text-white/70 italic">
-                  Original Title: {drama.original_name}
-                </p>
-              )}
-
-              {drama.tagline && (
-                <p className="text-sm text-pink-300 font-medium">"{drama.tagline}"</p>
-              )}
-
-              {/* Rating & Stats */}
-              <div className="flex flex-wrap items-center gap-4 text-sm pt-1">
-                {typeof drama.vote_average === 'number' && drama.vote_average > 0 && (
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-gray-950 font-bold text-xs shadow">
-                    <Star size={14} fill="currentColor" />
-                    <span>{drama.vote_average.toFixed(1)} / 10</span>
-                    {drama.vote_count ? (
-                      <span className="font-normal opacity-75">({drama.vote_count})</span>
-                    ) : null}
-                  </div>
+              <div className="space-y-1">
+                <h1 className="text-2xl sm:text-4xl font-bold text-gray-900 leading-tight">
+                  {title}
+                </h1>
+                {drama.original_name && drama.original_name !== title && (
+                  <p className="text-sm text-gray-600">Original title: {drama.original_name}</p>
                 )}
+                {drama.tagline && (
+                  <p className="text-base text-gray-700">&ldquo;{drama.tagline}&rdquo;</p>
+                )}
+              </div>
 
-                {drama.number_of_episodes != null && (
-                  <div className="text-xs text-white/80 font-medium">
-                    {drama.number_of_seasons ? `${drama.number_of_seasons} Season${drama.number_of_seasons > 1 ? 's' : ''} • ` : ''}
-                    {drama.number_of_episodes} Episodes
-                  </div>
+              {/* Ratings */}
+              <div className="flex flex-wrap items-center gap-4 text-sm text-gray-700">
+                {typeof drama.vote_average === 'number' && drama.vote_average > 0 && (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-gray-900">
+                    <Star size={16} className="text-rose" fill="currentColor" />
+                    TMDB {drama.vote_average.toFixed(1)} / 10
+                    {drama.vote_count ? (
+                      <span className="font-normal text-gray-500">({drama.vote_count})</span>
+                    ) : null}
+                  </span>
+                )}
+                {watchlistStats && watchlistStats.ratingsCount > 0 && (
+                  <span className="text-gray-700">
+                    Community rating:{' '}
+                    <strong className="text-gray-900">{watchlistStats.averageRating}/10</strong> (
+                    {watchlistStats.ratingsCount})
+                  </span>
                 )}
               </div>
 
               {/* Genres */}
               {drama.genres && drama.genres.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex flex-wrap gap-2">
                   {drama.genres.map((g) => (
                     <span
                       key={g.id}
-                      className="px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-xs font-medium text-white/90"
+                      className="px-2.5 py-1 rounded-md bg-gray-100 text-gray-700 text-xs font-medium"
                     >
                       {g.name}
                     </span>
@@ -398,61 +426,52 @@ export default function DramaDetails() {
                 </div>
               )}
 
-              {/* Quick Action CTA Row */}
-              <div className="flex flex-wrap items-center gap-3 pt-3">
+              {/* Quick Actions */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 {trailer && (
-                  <button
-                    onClick={() => setShowTrailer(true)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-red-600 to-pink-600 text-white text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition"
-                  >
-                    <Play size={14} fill="currentColor" />
-                    Watch Trailer
-                  </button>
+                  <Button variant="primary" size="sm" onClick={() => setShowTrailer(true)}>
+                    <Play size={15} fill="currentColor" />
+                    Watch trailer
+                  </Button>
                 )}
-
-                <button
-                  onClick={() => navigate(`/community?tag=${encodeURIComponent(hashtag || title)}`)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-xs font-bold border border-white/30 transition"
+                <Button
+                  variant={trailer ? 'outline' : 'primary'}
+                  size="sm"
+                  onClick={() =>
+                    navigate(`/community?tag=${encodeURIComponent(hashtag || title)}`)
+                  }
                 >
-                  <MessageCircle size={14} />
-                  Discuss with Fans
-                </button>
-
+                  <MessageCircle size={15} />
+                  Discuss with fans
+                </Button>
                 {drama.homepage && (
                   <a
                     href={drama.homepage}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white/90 text-xs font-medium transition"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-800 hover:bg-gray-50"
                   >
-                    <Globe size={13} /> Official Site
+                    <ExternalLink size={15} /> Official site
                   </a>
                 )}
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Watchlist & BLVerse Tracker Card */}
-        <div className="bg-white rounded-3xl p-5 md:p-6 shadow-sm border border-purple-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-800 uppercase tracking-wider">
-                <BookmarkCheck size={15} className="text-purple-600" /> Track Your Progress
+        {/* Watchlist & Episode Tracker */}
+        <section className="border border-gray-200 rounded-xl bg-white p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3">
+            <h2 className="text-lg font-semibold text-gray-900">Your Watchlist Status</h2>
+            {watchlistStats && (
+              <span className="text-sm text-gray-600">
+                {watchlistStats.counts.watching} watching · {watchlistStats.counts.completed} completed
               </span>
-              {watchlistStats && (
-                <span className="text-xs text-gray-500">
-                  • {watchlistStats.counts.watching} watching • {watchlistStats.counts.completed} completed
-                  {watchlistStats.ratingsCount > 0 && (
-                    <span className="ml-1 font-semibold text-amber-600">
-                      • ★ {watchlistStats.averageRating}/10 ({watchlistStats.ratingsCount})
-                    </span>
-                  )}
-                </span>
-              )}
-            </div>
+            )}
+          </div>
 
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex flex-wrap gap-2">
               {(
                 [
                   { id: 'want_to_watch', label: 'Want to Watch' },
@@ -468,11 +487,11 @@ export default function DramaDetails() {
                     type="button"
                     disabled={savingWatchlist}
                     onClick={() => void handleSaveWatchlist({ status: opt.id })}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${
-                      active
-                        ? 'bg-gradient-to-r from-purple-600 to-pink-500 text-white border-transparent shadow-sm'
-                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-purple-300'
-                    }`}
+                    aria-pressed={active}
+                    className={`min-h-[44px] px-3.5 py-2 rounded-lg text-sm font-medium border transition-colors ${active
+                        ? 'bg-rose text-white border-rose font-semibold'
+                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                      }`}
                   >
                     {opt.label}
                   </button>
@@ -480,187 +499,166 @@ export default function DramaDetails() {
               })}
 
               {watchlistStats?.myEntry && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={savingWatchlist}
+                  onClick={() => void handleRemoveWatchlist()}
+                  className="text-rose"
+                >
+                  Remove
+                </Button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex items-center gap-2 border border-gray-200 rounded-lg bg-gray-50 px-2">
+                <button
+                  type="button"
+                  disabled={savingWatchlist || (watchlistStats?.myEntry?.episodesWatched || 0) <= 0}
+                  onClick={() =>
+                    void handleSaveWatchlist({
+                      episodesWatched: Math.max(
+                        0,
+                        (watchlistStats?.myEntry?.episodesWatched || 0) - 1
+                      ),
+                    })
+                  }
+                  aria-label="Decrease watched episodes"
+                  className="min-w-[40px] min-h-[44px] inline-flex items-center justify-center text-gray-700 hover:text-gray-900 disabled:opacity-40"
+                >
+                  <Minus size={16} />
+                </button>
+                <span className="text-sm font-semibold text-gray-900 tabular-nums px-1">
+                  Ep {watchlistStats?.myEntry?.episodesWatched || 0}
+                  {drama.number_of_episodes ? ` / ${drama.number_of_episodes}` : ''}
+                </span>
                 <button
                   type="button"
                   disabled={savingWatchlist}
-                  onClick={() => void handleRemoveWatchlist()}
-                  className="px-3 py-1.5 rounded-full text-xs font-medium text-rose-600 hover:bg-rose-50"
+                  onClick={() => {
+                    const cur = watchlistStats?.myEntry?.episodesWatched || 0;
+                    const max = drama.number_of_episodes || 0;
+                    const next = max > 0 ? Math.min(max, cur + 1) : cur + 1;
+                    void handleSaveWatchlist({
+                      episodesWatched: next,
+                      status:
+                        max > 0 && next >= max
+                          ? 'completed'
+                          : watchlistStats?.myEntry?.status || 'watching',
+                    });
+                  }}
+                  aria-label="Increase watched episodes"
+                  className="min-w-[40px] min-h-[44px] inline-flex items-center justify-center text-gray-700 hover:text-gray-900"
                 >
-                  Remove
+                  <Plus size={16} />
                 </button>
-              )}
-            </div>
-          </div>
+              </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Episode stepper */}
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-purple-50 border border-purple-100 text-xs font-semibold text-purple-900">
-              <button
-                type="button"
-                disabled={savingWatchlist || (watchlistStats?.myEntry?.episodesWatched || 0) <= 0}
-                onClick={() =>
-                  void handleSaveWatchlist({
-                    episodesWatched: Math.max(0, (watchlistStats?.myEntry?.episodesWatched || 0) - 1),
-                  })
-                }
-                className="p-0.5 rounded-full hover:bg-purple-200 disabled:opacity-40"
-              >
-                <Minus size={13} />
-              </button>
-              <span>
-                Ep {watchlistStats?.myEntry?.episodesWatched || 0}
-                {drama.number_of_episodes ? ` / ${drama.number_of_episodes}` : ''}
-              </span>
-              <button
-                type="button"
+              <Select
+                label="Your rating"
+                hideLabel
+                value={watchlistStats?.myEntry?.rating || 0}
                 disabled={savingWatchlist}
-                onClick={() => {
-                  const cur = watchlistStats?.myEntry?.episodesWatched || 0;
-                  const max = drama.number_of_episodes || 0;
-                  const next = max > 0 ? Math.min(max, cur + 1) : cur + 1;
-                  void handleSaveWatchlist({
-                    episodesWatched: next,
-                    status: max > 0 && next >= max ? 'completed' : watchlistStats?.myEntry?.status || 'watching',
-                  });
-                }}
-                className="p-0.5 rounded-full hover:bg-purple-200"
+                onChange={(e) => void handleSaveWatchlist({ rating: Number(e.target.value) })}
+                containerClassName="w-36"
               >
-                <Plus size={13} />
-              </button>
-            </div>
-
-            {/* Personal Rating */}
-            <select
-              value={watchlistStats?.myEntry?.rating || 0}
-              disabled={savingWatchlist}
-              onChange={(e) => void handleSaveWatchlist({ rating: Number(e.target.value) })}
-              className="px-3.5 py-1.5 rounded-full border border-amber-200 bg-amber-50 text-amber-900 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
-            >
-              <option value={0}>Rate (★)</option>
-              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
-                <option key={n} value={n}>
-                  ★ {n}/10
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Trailer Modal */}
-        {showTrailer && trailer && (
-          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-gray-900 rounded-3xl overflow-hidden max-w-3xl w-full shadow-2xl relative">
-              <div className="flex items-center justify-between p-4 border-b border-gray-800 text-white">
-                <span className="font-bold text-sm truncate">{trailer.name || `${title} Trailer`}</span>
-                <button
-                  onClick={() => setShowTrailer(false)}
-                  className="p-1 rounded-full hover:bg-white/10 text-gray-400 hover:text-white"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="aspect-video w-full">
-                <iframe
-                  src={`https://www.youtube.com/embed/${trailer.key}?autoplay=1`}
-                  title={trailer.name}
-                  className="w-full h-full border-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
+                <option value={0}>Rate drama</option>
+                {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={n}>
+                    {n} / 10
+                  </option>
+                ))}
+              </Select>
             </div>
           </div>
-        )}
+        </section>
 
-        {/* Main Grid: Synopsis + Watch Providers */}
+        {/* Synopsis & Where to Watch */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Synopsis */}
-          <div className="md:col-span-2 bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-purple-50 space-y-4">
-            <h2 className="text-xl font-bold text-gray-900">Synopsis</h2>
-            <p className="text-gray-700 leading-relaxed text-sm md:text-base whitespace-pre-line">
+          <section className="md:col-span-2 border border-gray-200 rounded-xl bg-white p-5 sm:p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900 border-b border-gray-200 pb-2">
+              Synopsis
+            </h2>
+            <p className="text-base text-gray-700 leading-relaxed whitespace-pre-line">
               {drama.overview || 'No synopsis available for this drama yet.'}
             </p>
 
-            {/* Fandom Links */}
-            <div className="pt-4 border-t border-gray-100 flex flex-wrap gap-2 items-center text-xs text-gray-500">
-              <span className="font-semibold text-gray-700">Explore Fandom:</span>
-              <button
-                onClick={() => navigate(`/fanfiction?fandom=${encodeURIComponent(title)}`)}
-                className="px-3 py-1 rounded-full bg-purple-50 text-purple-700 font-semibold hover:bg-purple-100 transition"
+            <div className="pt-4 border-t border-gray-200 flex flex-wrap gap-2 items-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/works?fandom=${encodeURIComponent(title)}`)}
               >
-                Read Fanfiction for this drama
-              </button>
-              <button
+                Read fanfiction for this drama
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => navigate(`/ships?q=${encodeURIComponent(title)}`)}
-                className="px-3 py-1 rounded-full bg-pink-50 text-pink-700 font-semibold hover:bg-pink-100 transition"
               >
-                View Ships & Couples
-              </button>
+                View ships &amp; couples
+              </Button>
             </div>
-          </div>
+          </section>
 
-          {/* Watch Providers & Info Card */}
-          <div className="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-purple-50 space-y-5">
-            <div>
-              <h2 className="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
-                <Tv size={18} className="text-purple-600" />
-                Where to Watch
-              </h2>
-              {providerList && providerList.length > 0 ? (
-                <div className="space-y-2">
-                  {providerList.map((p: any) => (
-                    <div
-                      key={p.provider_id}
-                      className="flex items-center gap-3 p-2 rounded-xl bg-purple-50/50 border border-purple-100"
-                    >
-                      {p.logo_path && (
-                        <img
-                          src={`https://image.tmdb.org/t/p/w92${p.logo_path}`}
-                          alt={p.provider_name}
-                          className="w-8 h-8 rounded-lg object-cover"
-                        />
-                      )}
-                      <span className="text-xs font-semibold text-gray-800">{p.provider_name}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  Streaming availability varies by country. Look for official broadcasts on Viki, iQIYI, GagaOOLala, or YouTube.
-                </p>
-              )}
-            </div>
+          <section className="border border-gray-200 rounded-xl bg-white p-5 sm:p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900 border-b border-gray-200 pb-2 flex items-center gap-2">
+              <Tv size={18} className="text-rose" />
+              Where to Watch
+            </h2>
+            {providerList && providerList.length > 0 ? (
+              <div className="space-y-2">
+                {providerList.map((p: any) => (
+                  <div
+                    key={p.provider_id}
+                    className="flex items-center gap-3 p-2.5 rounded-lg border border-gray-200 bg-gray-50"
+                  >
+                    {p.logo_path && (
+                      <img
+                        src={`https://image.tmdb.org/t/p/w92${p.logo_path}`}
+                        alt={p.provider_name}
+                        className="w-8 h-8 rounded object-cover"
+                      />
+                    )}
+                    <span className="text-sm font-medium text-gray-900">{p.provider_name}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-gray-600 leading-relaxed">
+                Streaming availability varies by country. Check Viki, iQIYI, GagaOOLala, or official YouTube channels.
+              </p>
+            )}
 
             {drama.external_ids?.imdb_id && (
-              <div className="pt-4 border-t border-gray-100">
+              <div className="pt-3 border-t border-gray-200">
                 <a
                   href={`https://www.imdb.com/title/${drama.external_ids.imdb_id}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center justify-between w-full p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition"
+                  className="min-h-[44px] inline-flex items-center justify-between w-full px-3.5 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-sm font-semibold text-gray-900"
                 >
                   <span>View on IMDb</span>
-                  <ExternalLink size={14} />
+                  <ExternalLink size={15} />
                 </a>
               </div>
             )}
-          </div>
+          </section>
         </div>
 
-        {/* Cast Section */}
+        {/* Cast */}
         {fullCast.length > 0 && (
-          <div className="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-purple-50 space-y-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                <Users size={20} className="text-purple-600" />
-                Cast & Characters
-              </h2>
+          <section className="border border-gray-200 rounded-xl bg-white p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-200 pb-2">
+              <h2 className="text-lg font-semibold text-gray-900">Cast</h2>
               {fullCast.length > topCast.length && (
                 <button
+                  type="button"
                   onClick={() => setShowAllCast(!showAllCast)}
-                  className="text-xs font-semibold text-purple-700 hover:text-purple-900"
+                  className="min-h-[44px] px-2 text-sm font-semibold text-rose hover:underline"
                 >
-                  {showAllCast ? 'Show Less' : `View All (${fullCast.length})`}
+                  {showAllCast ? 'Show less' : `View all (${fullCast.length})`}
                 </button>
               )}
             </div>
@@ -673,9 +671,9 @@ export default function DramaDetails() {
                 return (
                   <div
                     key={actor.id}
-                    className="flex flex-col items-center text-center p-3 rounded-2xl bg-gray-50 hover:bg-purple-50/50 transition border border-gray-100"
+                    className="flex flex-col items-center text-center p-3 rounded-lg border border-gray-200 bg-gray-50"
                   >
-                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden mb-2 bg-gray-200 border-2 border-white shadow-sm">
+                    <div className="w-20 h-20 rounded-full overflow-hidden mb-2 bg-gray-200 border border-gray-200">
                       {headshot ? (
                         <img
                           src={headshot}
@@ -683,16 +681,16 @@ export default function DramaDetails() {
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-gray-400 font-bold text-lg">
+                        <div className="w-full h-full flex items-center justify-center text-gray-500 font-semibold text-lg">
                           {actor.name[0]}
                         </div>
                       )}
                     </div>
-                    <div className="font-semibold text-xs text-gray-900 truncate w-full">
+                    <div className="font-semibold text-sm text-gray-900 truncate w-full">
                       {actor.name}
                     </div>
                     {actor.character && (
-                      <div className="text-[11px] text-gray-500 truncate w-full mt-0.5">
+                      <div className="text-xs text-gray-600 truncate w-full mt-0.5">
                         as {actor.character}
                       </div>
                     )}
@@ -700,16 +698,339 @@ export default function DramaDetails() {
                 );
               })}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Recommendations / You May Also Like */}
-        {recommendations.length > 0 && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="text-purple-600" size={20} />
-              <h2 className="text-xl font-bold text-gray-900">You May Also Like</h2>
+        {/* Native Drama Comments */}
+        <section className="border border-gray-200 rounded-xl bg-white p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">
+                Drama Comments ({commentsTotal})
+              </h2>
+              <p className="text-sm text-gray-600">
+                Share reviews, episode reactions, and thoughts directly on {title}.
+              </p>
             </div>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!drama || !commentText.trim() || postingComment) return;
+              try {
+                setPostingComment(true);
+                setCommentError(null);
+                const epNum = commentEpisode.trim() ? parseInt(commentEpisode.trim(), 10) : undefined;
+                await createDramaComment(drama.id, {
+                  content: commentText.trim(),
+                  episodeNumber: epNum && epNum > 0 ? epNum : undefined,
+                  hasSpoiler: commentSpoiler,
+                  dramaTitle: title,
+                });
+                setCommentText('');
+                setCommentEpisode('');
+                setCommentSpoiler(false);
+                const fresh = await listDramaComments(drama.id);
+                setComments(fresh.items || []);
+                setCommentsTotal(fresh.total || 0);
+              } catch (err: any) {
+                setCommentError(err?.message || 'Failed to post comment.');
+              } finally {
+                setPostingComment(false);
+              }
+            }}
+            className="space-y-3 bg-gray-50 border border-gray-200 rounded-xl p-4"
+          >
+            <Textarea
+              label="Add a comment"
+              rows={3}
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder={`What did you think of ${title}?`}
+              maxLength={2000}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                  <span>Episode (optional):</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={drama.number_of_episodes || 500}
+                    value={commentEpisode}
+                    onChange={(e) => setCommentEpisode(e.target.value)}
+                    placeholder="#"
+                    className="w-20 min-h-[38px] px-2.5 py-1 text-sm rounded-lg border border-gray-300 bg-white text-gray-900 focus:border-rose"
+                  />
+                </label>
+                <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none min-h-[38px]">
+                  <input
+                    type="checkbox"
+                    checked={commentSpoiler}
+                    onChange={(e) => setCommentSpoiler(e.target.checked)}
+                    className="w-4 h-4 accent-[#C2255C] rounded border-gray-300"
+                  />
+                  Mark as spoiler
+                </label>
+              </div>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={postingComment || !commentText.trim()}
+              >
+                {postingComment ? 'Posting...' : 'Post Comment'}
+              </Button>
+            </div>
+            {commentError && (
+              <p className="text-sm text-red-600">{commentError}</p>
+            )}
+          </form>
+
+          {comments.length === 0 ? (
+            <EmptyState
+              icon={<MessageCircle size={20} />}
+              title="No comments yet"
+              description={`Be the first fan to drop a comment or episode reaction for ${title}.`}
+            />
+          ) : (
+            <div className="divide-y divide-gray-200">
+              {comments.map((c) => {
+                const renderItem = (item: DramaComment, isReply = false) => {
+                  const name = item.user?.profile?.fullName || item.user?.username || 'Reader';
+                  const avatarUrl = item.user?.profile?.avatar
+                    ? resolveMediaUrl(item.user.profile.avatar)
+                    : null;
+                  const isOwner = user?._id && item.user?._id === user._id;
+                  const spoilerHidden = item.hasSpoiler && !revealedSpoilers[item._id];
+
+                  return (
+                    <div
+                      key={item._id}
+                      className={isReply ? 'ml-6 sm:ml-10 pl-4 border-l-2 border-gray-200 pt-3 mt-3' : 'py-4'}
+                    >
+                      <div className="flex items-start gap-3">
+                        <button
+                          type="button"
+                          onClick={() => item.user?.username && navigate(`/profile/${item.user.username}`)}
+                          className="w-9 h-9 rounded-full bg-gray-100 border border-gray-200 overflow-hidden flex-shrink-0 flex items-center justify-center text-xs font-semibold text-gray-700"
+                        >
+                          {avatarUrl ? (
+                            <img src={avatarUrl} alt={name} className="w-full h-full object-cover" />
+                          ) : (
+                            name.charAt(0).toUpperCase()
+                          )}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => item.user?.username && navigate(`/profile/${item.user.username}`)}
+                              className="text-sm font-semibold text-gray-900 hover:text-rose"
+                            >
+                              {name}
+                            </button>
+                            {item.episodeNumber && (
+                              <span className="px-2 py-0.5 text-xs font-medium rounded bg-rose-tint text-rose">
+                                Ep {item.episodeNumber}
+                              </span>
+                            )}
+                            {item.hasSpoiler && (
+                              <span className="px-2 py-0.5 text-xs font-medium rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                Spoiler
+                              </span>
+                            )}
+                            <span className="text-xs text-gray-500">
+                              {new Date(item.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+
+                          {spoilerHidden ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevealedSpoilers((prev) => ({ ...prev, [item._id]: true }))
+                              }
+                              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-sm hover:bg-gray-200"
+                            >
+                              <Eye size={14} />
+                              Spoiler hidden — click to reveal
+                            </button>
+                          ) : (
+                            <p className="mt-1.5 text-base text-gray-800 whitespace-pre-line break-words">
+                              {item.content}
+                            </p>
+                          )}
+
+                          <div className="mt-2 flex items-center gap-4 text-xs text-gray-600">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const res = await toggleDramaCommentLike(item._id);
+                                  const updateList = (arr: DramaComment[]): DramaComment[] =>
+                                    arr.map((row) =>
+                                      row._id === item._id
+                                        ? { ...row, likedByMe: res.likedByMe, likesCount: res.likesCount }
+                                        : { ...row, replies: row.replies ? updateList(row.replies) : [] }
+                                    );
+                                  setComments((prev) => updateList(prev));
+                                } catch {}
+                              }}
+                              className={`inline-flex items-center gap-1 min-h-[36px] px-1.5 rounded hover:bg-gray-100 ${
+                                item.likedByMe ? 'text-rose font-semibold' : 'text-gray-600'
+                              }`}
+                            >
+                              <Heart size={14} fill={item.likedByMe ? 'currentColor' : 'none'} />
+                              <span>{item.likesCount}</span>
+                            </button>
+
+                            {!isReply && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyToId((cur) => (cur === item._id ? null : item._id));
+                                  setReplyText('');
+                                }}
+                                className="inline-flex items-center gap-1 min-h-[36px] px-1.5 rounded hover:bg-gray-100 text-gray-600"
+                              >
+                                <CornerDownRight size={14} />
+                                Reply
+                              </button>
+                            )}
+
+                            {isOwner && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await deleteDramaComment(item._id);
+                                    const fresh = await listDramaComments(drama.id);
+                                    setComments(fresh.items || []);
+                                    setCommentsTotal(fresh.total || 0);
+                                  } catch {}
+                                }}
+                                className="inline-flex items-center gap-1 min-h-[36px] px-1.5 rounded hover:bg-red-50 text-gray-500 hover:text-red-600"
+                              >
+                                <Trash2 size={14} />
+                                Delete
+                              </button>
+                            )}
+                          </div>
+
+                          {replyToId === item._id && (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!replyText.trim() || postingComment) return;
+                                try {
+                                  setPostingComment(true);
+                                  await createDramaComment(drama.id, {
+                                    content: replyText.trim(),
+                                    parentId: item._id,
+                                    dramaTitle: title,
+                                  });
+                                  setReplyToId(null);
+                                  setReplyText('');
+                                  const fresh = await listDramaComments(drama.id);
+                                  setComments(fresh.items || []);
+                                  setCommentsTotal(fresh.total || 0);
+                                } catch {}
+                                finally {
+                                  setPostingComment(false);
+                                }
+                              }}
+                              className="mt-3 flex gap-2"
+                            >
+                              <input
+                                type="text"
+                                value={replyText}
+                                onChange={(e) => setReplyText(e.target.value)}
+                                placeholder={`Reply to ${name}...`}
+                                className="flex-1 min-h-[40px] px-3 py-1.5 text-sm rounded-lg border border-gray-300 bg-white text-gray-900 focus:border-rose"
+                              />
+                              <Button type="submit" variant="primary" size="sm" disabled={!replyText.trim() || postingComment}>
+                                Reply
+                              </Button>
+                            </form>
+                          )}
+
+                          {item.replies && item.replies.length > 0 && (
+                            <div>{item.replies.map((rep) => renderItem(rep, true))}</div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                };
+
+                return renderItem(c, false);
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Community Comments / Discussions for this drama (#hashtag) */}
+        <section className="border border-gray-200 rounded-xl bg-white p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-2">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900">
+                Community Posts (#{hashtag})
+              </h2>
+              <p className="text-sm text-gray-600">
+                Feed posts tagged #{hashtag} in Community
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate(`/community?tag=${encodeURIComponent(hashtag || title)}`)}
+            >
+              Post in Community
+            </Button>
+          </div>
+
+          {taggedPosts.length === 0 ? (
+            <EmptyState
+              icon={<MessageCircle size={20} />}
+              title={`No comments tagged #${hashtag} yet`}
+              description="Start a thread in Community to discuss episodes or share a review."
+              actionLabel="Write a post"
+              onAction={() => navigate(`/community?tag=${encodeURIComponent(hashtag || title)}`)}
+            />
+          ) : (
+            <div>
+              {taggedPosts.map((post) => {
+                const author = post.user?.profile?.fullName || post.user?.username || 'Reader';
+                return (
+                  <ListRow
+                    key={post._id}
+                    onClick={() => navigate(`/community?post=${post._id}`)}
+                    meta={`${author} · ${new Date(post.createdAt).toLocaleDateString()}`}
+                    title={
+                      post.hasSpoiler
+                        ? `[Spoiler] ${post.spoilerLabel || 'Open post to read'}`
+                        : post.content
+                    }
+                    trailing={
+                      <span className="text-xs text-gray-500">
+                        {post.commentsCount ?? 0} comments
+                      </span>
+                    }
+                  />
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Similar / Recommended Dramas */}
+        {recommendations.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="text-xl font-bold text-gray-900 border-b border-gray-200 pb-2">
+              You May Also Like
+            </h2>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
               {recommendations.map((rec: any) => {
@@ -717,45 +1038,61 @@ export default function DramaDetails() {
                   ? `https://image.tmdb.org/t/p/w342${rec.poster_path}`
                   : null;
                 return (
-                  <button
+                  <PosterTile
                     key={rec.id}
+                    title={rec.name || rec.title}
+                    imageUrl={recPoster}
+                    badge={rec.vote_average > 0 ? `${rec.vote_average.toFixed(1)}` : undefined}
                     onClick={() => {
                       navigate(`/bldb/${rec.id}`);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all duration-300 text-left flex flex-col"
-                  >
-                    <div className="aspect-[2/3] w-full bg-gray-100 overflow-hidden relative">
-                      {recPoster ? (
-                        <img
-                          src={recPoster}
-                          alt={rec.name || rec.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-xs text-gray-400">
-                          No poster
-                        </div>
-                      )}
-                      {rec.vote_average > 0 && (
-                        <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[10px] font-bold flex items-center gap-0.5 backdrop-blur-sm">
-                          <Star size={10} className="text-amber-400" fill="currentColor" />
-                          {rec.vote_average.toFixed(1)}
-                        </div>
-                      )}
-                    </div>
-                    <div className="p-2.5">
-                      <div className="font-semibold text-xs text-gray-800 line-clamp-1 group-hover:text-purple-600 transition">
-                        {rec.name || rec.title}
-                      </div>
-                    </div>
-                  </button>
+                  />
                 );
               })}
             </div>
-          </div>
+          </section>
         )}
       </div>
+
+      {/* Trailer Modal */}
+      {showTrailer && trailer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={trailer.name || `${title} trailer`}
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          onClick={() => setShowTrailer(false)}
+        >
+          <div
+            className="bg-white border border-gray-200 rounded-xl overflow-hidden max-w-3xl w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
+              <span className="font-semibold text-base text-gray-900 truncate">
+                {trailer.name || `${title} Trailer`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowTrailer(false)}
+                aria-label="Close trailer"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="aspect-video w-full bg-black">
+              <iframe
+                src={`https://www.youtube.com/embed/${trailer.key}?autoplay=1`}
+                title={trailer.name}
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }

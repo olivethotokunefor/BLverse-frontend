@@ -18,7 +18,7 @@ export default function PollWidget({ poll, isAuthenticated, onVote }: Props) {
   const formatTimeRemaining = () => {
     if (!poll.endsAt) return null;
     const ms = new Date(poll.endsAt).getTime() - Date.now();
-    if (ms <= 0) return 'Poll ended';
+    if (ms <= 0) return 'Ended';
     const hours = Math.floor(ms / (1000 * 60 * 60));
     if (hours >= 24) {
       const days = Math.ceil(hours / 24);
@@ -32,7 +32,7 @@ export default function PollWidget({ poll, isAuthenticated, onVote }: Props) {
   const handleClick = async (idx: number) => {
     if (isExpired || votingIndex !== null) return;
     if (!isAuthenticated) {
-      await onVote(idx); // Parent shows sign-in prompt
+      await onVote(idx);
       return;
     }
     try {
@@ -46,19 +46,15 @@ export default function PollWidget({ poll, isAuthenticated, onVote }: Props) {
   const timeLabel = formatTimeRemaining();
 
   return (
-    <div className="rounded-2xl border border-purple-100 bg-gradient-to-br from-purple-50/50 via-pink-50/30 to-white p-4 space-y-3">
+    <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
-          <BarChart3 size={16} className="text-purple-600 shrink-0" />
+        <div className="flex items-center gap-2 text-base font-semibold text-gray-900">
+          <BarChart3 size={18} className="text-rose shrink-0" />
           <span>{poll.question}</span>
         </div>
         {timeLabel && (
-          <span
-            className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-              isExpired ? 'bg-gray-100 text-gray-500' : 'bg-purple-100 text-purple-700'
-            }`}
-          >
-            <Clock size={11} />
+          <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md border border-gray-200 bg-white text-gray-600 shrink-0">
+            <Clock size={12} />
             {timeLabel}
           </span>
         )}
@@ -75,20 +71,18 @@ export default function PollWidget({ poll, isAuthenticated, onVote }: Props) {
               key={opt._id || idx}
               type="button"
               disabled={isExpired || votingIndex !== null}
-              onClick={() => handleClick(idx)}
-              className={`relative w-full text-left rounded-xl border px-3.5 py-2.5 overflow-hidden transition-all ${
+              onClick={() => void handleClick(idx)}
+              aria-pressed={isSelected}
+              className={`relative w-full min-h-[44px] text-left rounded-lg border px-3.5 py-2.5 overflow-hidden transition-colors ${
                 isSelected
-                  ? 'border-purple-500 ring-1 ring-purple-400 bg-white'
-                  : 'border-gray-200 hover:border-purple-300 bg-white/80'
+                  ? 'border-rose bg-white'
+                  : 'border-gray-200 hover:border-gray-300 bg-white'
               } ${isExpired ? 'cursor-default' : 'cursor-pointer'}`}
             >
-              {/* Animated percentage fill */}
               {showResults && (
                 <div
-                  className={`absolute inset-y-0 left-0 transition-all duration-500 ease-out ${
-                    isSelected
-                      ? 'bg-gradient-to-r from-purple-500/20 to-pink-500/20'
-                      : 'bg-gray-200/60'
+                  className={`absolute inset-y-0 left-0 transition-all duration-300 ease-out ${
+                    isSelected ? 'bg-rose-tint' : 'bg-gray-100'
                   }`}
                   style={{ width: `${pct}%` }}
                 />
@@ -96,10 +90,10 @@ export default function PollWidget({ poll, isAuthenticated, onVote }: Props) {
 
               <div className="relative z-10 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
-                  {isSelected && <CheckCircle2 size={15} className="text-purple-600 shrink-0" />}
+                  {isSelected && <CheckCircle2 size={16} className="text-rose shrink-0" />}
                   <span
-                    className={`text-sm truncate ${
-                      isSelected ? 'font-bold text-purple-900' : 'font-medium text-gray-800'
+                    className={`text-base truncate ${
+                      isSelected ? 'font-semibold text-gray-900' : 'font-medium text-gray-800'
                     }`}
                   >
                     {opt.text}
@@ -107,16 +101,16 @@ export default function PollWidget({ poll, isAuthenticated, onVote }: Props) {
                 </div>
 
                 {showResults && (
-                  <div className="flex items-center gap-2 shrink-0 text-xs">
+                  <div className="flex items-center gap-2 shrink-0 text-sm tabular-nums">
                     <span className="text-gray-500">{opt.votesCount}</span>
-                    <span className={`font-bold ${isSelected ? 'text-purple-700' : 'text-gray-700'}`}>
+                    <span className={`font-semibold ${isSelected ? 'text-rose' : 'text-gray-800'}`}>
                       {pct}%
                     </span>
                   </div>
                 )}
 
                 {isLoading && !showResults && (
-                  <span className="text-xs text-purple-600 font-medium">Voting...</span>
+                  <span className="text-sm text-rose font-medium">Voting...</span>
                 )}
               </div>
             </button>
@@ -124,15 +118,14 @@ export default function PollWidget({ poll, isAuthenticated, onVote }: Props) {
         })}
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-gray-500 pt-0.5">
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 pt-0.5">
+        <span className="tabular-nums font-medium">
           {poll.totalVotes} {poll.totalVotes === 1 ? 'vote' : 'votes'}
         </span>
         {!isExpired && (
-          <span>{hasVoted ? 'Click your choice to un-vote, or pick another' : 'Click an option to vote'}</span>
+          <span>{hasVoted ? 'Tap your choice to change or remove vote' : 'Tap an option to vote'}</span>
         )}
       </div>
     </div>
   );
 }
-

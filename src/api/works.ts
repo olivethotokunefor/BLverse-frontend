@@ -233,3 +233,34 @@ export async function recordHit(workId: string, anonId?: string) {
     body: JSON.stringify(anonId ? { anonId } : {}),
   });
 }
+
+export type ParagraphReactionType = 'love' | 'swoon' | 'angst' | 'funny' | 'gasp';
+
+export type ParagraphReactionMap = Record<
+  string,
+  { counts: Partial<Record<ParagraphReactionType, number>>; mine: ParagraphReactionType[] }
+>;
+
+export async function getParagraphReactions(workId: string, number: number) {
+  return apiRequest<{ byParagraph: ParagraphReactionMap }>(
+    `/works/${workId}/chapters/${number}/paragraph-reactions`
+  );
+}
+
+export async function toggleParagraphReaction(
+  workId: string,
+  number: number,
+  paragraphIndex: number,
+  reactionType: ParagraphReactionType
+) {
+  return apiRequest<{
+    ok: true;
+    paragraphIndex: number;
+    active: boolean;
+    counts: Partial<Record<ParagraphReactionType, number>>;
+    mine: ParagraphReactionType[];
+  }>(`/works/${workId}/chapters/${number}/paragraph-reactions`, {
+    method: 'POST',
+    body: JSON.stringify({ paragraphIndex, reactionType }),
+  });
+}

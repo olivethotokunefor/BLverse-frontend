@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Search, MessageCircle, UserPlus, UserCheck, Sparkles } from 'lucide-react';
+import { MessageCircle, Search, UserCheck, UserPlus, Users, X } from 'lucide-react';
 import Layout from '../components/Layout';
 import { fetchSuggestedUsers, searchUsers, toggleFollowUser, type UserProfile } from '../api/users';
 import { useAuth } from '../contexts/AuthContext';
 import { resolveMediaUrl } from '../utils/media';
+import { Button, EmptyState, ErrorState, LoadingState, PageHeader } from '../components/ui';
 
 export default function UserSearchPage() {
   const navigate = useNavigate();
@@ -14,11 +14,24 @@ export default function UserSearchPage() {
   const [results, setResults] = useState<UserProfile[]>([]);
   const [suggested, setSuggested] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(false);
+  const [suggestedLoading, setSuggestedLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const searchInputId = useId();
 
-  useEffect(() => {
+  const loadSuggested = () => {
+    setSuggestedLoading(true);
+    setError(null);
     void fetchSuggestedUsers(12)
       .then((list) => setSuggested(list))
-      .catch(() => setSuggested([]));
+      .catch(() => {
+        setSuggested([]);
+        setError('Could not load user suggestions.');
+      })
+      .finally(() => setSuggestedLoading(false));
+  };
+
+  useEffect(() => {
+    loadSuggested();
   }, []);
 
   useEffect(() => {
@@ -32,12 +45,16 @@ export default function UserSearchPage() {
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       setLoading(true);
+      setError(null);
       try {
         const searchResults = await searchUsers(trimmed);
         if (!cancelled) setResults(searchResults);
-      } catch (error) {
-        console.error('Error searching users', error);
-        if (!cancelled) setResults([]);
+      } catch (err) {
+        console.error('Error searching users', err);
+        if (!cancelled) {
+          setResults([]);
+          setError('Search failed. Please try again.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -76,7 +93,6 @@ export default function UserSearchPage() {
       setResults(sync);
       setSuggested(sync);
     } catch {
-      // revert on failure
       const revert = (list: UserProfile[]) =>
         list.map((u) =>
           u._id === target._id
@@ -94,117 +110,142 @@ export default function UserSearchPage() {
 
   const displayedList = query.trim() ? results : suggested;
   const showingSuggested = !query.trim();
+  const isBusy = showingSuggested ? suggestedLoading : loading;
 
   return (
     <Layout>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="max-w-3xl mx-auto"
-      >
-        <div className="mb-6">
-          <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-purple-600 via-pink-500 to-amber-500 bg-clip-text text-transparent">
-            Find BLVerse Friends
-          </h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Discover fans, follow creators, or start a new chat.
-          </p>
+      <div className="max-w-3xl mx-auto space-y-6 pb-12">
+        <PageHeader
+          title="Find Friends"
+          subtitle="Search for members, follow profiles, or start a chat."
+        />
+
+        {/* Search Input */}
+        <div className="relative">
+          <label htmlFor={searchInputId} className="sr-only">
+            Search users
+          </label>
+          <Search
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+            size={18}
+          />
+          <input
+            id={searchInputId}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by username, name, or country..."
+            className="w-full min-h-[44px] pl-10 pr-10 py-2.5 rounded-lg border border-gray-300 bg-white text-base text-gray-900 placeholder:text-gray-400 focus:border-rose"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-0 top-0 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-gray-500 hover:text-gray-900"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
 
-        <div className="bg-white rounded-3xl shadow-2xl border border-purple-50 p-4 md:p-6 space-y-4">
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by username, display name, or country..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent"
-            />
-          </div>
+        {showingSuggested && !isBusy && !error && displayedList.length > 0 && (
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-500">
+            Suggested people
+          </h2>
+        )}
 
-          {showingSuggested && (
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-purple-700 pt-1">
-              <Sparkles size={13} /> Suggested Fans to Follow
-            </div>
-          )}
-
-          {loading ? (
-            <div className="py-10 flex items-center justify-center text-sm text-gray-500">
-              Searching...
-            </div>
-          ) : displayedList.length === 0 ? (
-            <div className="py-10 text-center text-sm text-gray-400">
-              {showingSuggested ? 'No suggestions available yet.' : 'No users found matching your search.'}
-            </div>
-          ) : (
-            <ul className="divide-y divide-gray-100">
-              {displayedList.map((u) => {
-                const name = u.profile?.fullName || u.username;
-                const isMe = currentUser?._id === u._id;
-                return (
-                  <li key={u._id} className="py-3.5 flex items-center gap-3">
+        {isBusy ? (
+          <LoadingState label={showingSuggested ? 'Loading suggestions...' : 'Searching...'} />
+        ) : error ? (
+          <ErrorState
+            message={error}
+            onRetry={() => (showingSuggested ? loadSuggested() : setQuery((q) => q))}
+          />
+        ) : displayedList.length === 0 ? (
+          <EmptyState
+            icon={<Users size={20} />}
+            title={showingSuggested ? 'No suggestions right now' : `No users matching "${query}"`}
+            description="Try searching with another username or display name."
+          />
+        ) : (
+          <ul className="border border-gray-200 rounded-xl bg-white divide-y divide-gray-200">
+            {displayedList.map((u) => {
+              const name = u.profile?.fullName || u.username;
+              const isMe = currentUser?._id === u._id;
+              return (
+                <li
+                  key={u._id}
+                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/profile/${u.username}`)}
+                    className="flex items-center gap-3 min-w-0 text-left group"
+                  >
                     {u.profile?.avatar ? (
                       <img
                         src={resolveMediaUrl(u.profile.avatar)}
                         alt={name}
-                        className="w-10 h-10 rounded-2xl object-cover shrink-0"
+                        className="w-11 h-11 rounded-full object-cover border border-gray-200 shrink-0"
                       />
                     ) : (
-                      <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-sm font-semibold shrink-0">
+                      <div className="w-11 h-11 rounded-full bg-gray-900 text-white flex items-center justify-center text-sm font-semibold shrink-0">
                         {name[0]?.toUpperCase() || 'U'}
                       </div>
                     )}
 
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-gray-900 truncate">{name}</p>
+                    <div className="min-w-0">
+                      <p className="text-base font-semibold text-gray-900 group-hover:text-rose truncate">
+                        {name}
+                      </p>
                       <p className="text-xs text-gray-500 truncate">
                         @{u.username}
-                        {u.profile?.country ? ` • ${u.profile.country}` : ''}
-                        {typeof u.followersCount === 'number' ? ` • ${u.followersCount} followers` : ''}
+                        {u.profile?.country ? ` · ${u.profile.country}` : ''}
+                        {typeof u.followersCount === 'number'
+                          ? ` · ${u.followersCount} followers`
+                          : ''}
                       </p>
                     </div>
+                  </button>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => navigate(`/profile/${u.username}`)}
-                        className="text-xs px-3 py-1.5 rounded-full border border-gray-200 text-gray-700 hover:border-purple-400 hover:text-purple-600 transition-colors font-medium"
-                      >
-                        View
-                      </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate(`/profile/${u.username}`)}
+                    >
+                      View
+                    </Button>
 
-                      {!isMe && (
-                        <>
-                          <button
-                            onClick={() => void handleToggleFollow(u)}
-                            className={`inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-full font-semibold transition-all ${
-                              u.isFollowing
-                                ? 'bg-purple-100 text-purple-800 border border-purple-300'
-                                : 'bg-purple-600 text-white hover:bg-purple-700 shadow-xs'
-                            }`}
-                          >
-                            {u.isFollowing ? <UserCheck size={13} /> : <UserPlus size={13} />}
-                            {u.isFollowing ? 'Following' : 'Follow'}
-                          </button>
+                    {!isMe && (
+                      <>
+                        <Button
+                          variant={u.isFollowing ? 'outline' : 'primary'}
+                          size="sm"
+                          onClick={() => void handleToggleFollow(u)}
+                        >
+                          {u.isFollowing ? <UserCheck size={14} /> : <UserPlus size={14} />}
+                          {u.isFollowing ? 'Following' : 'Follow'}
+                        </Button>
 
-                          <button
-                            onClick={() => navigate(`/messages/${u._id}`)}
-                            className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-sm hover:shadow-md transition-all font-medium"
-                          >
-                            <MessageCircle size={13} />
-                            <span className="hidden sm:inline">Message</span>
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      </motion.div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => navigate(`/messages/${u._id}`)}
+                          aria-label={`Message ${name}`}
+                        >
+                          <MessageCircle size={15} />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </Layout>
   );
 }

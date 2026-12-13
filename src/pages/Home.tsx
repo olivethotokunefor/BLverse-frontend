@@ -1,199 +1,317 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Film, Users, CalendarDays, BookOpen, Newspaper, ShoppingBag, Star, Sparkles } from 'lucide-react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import {
+  ArrowRight,
+  BookMarked,
+  BookOpen,
+  Bot,
+  CalendarDays,
+  Film,
+  Grid3X3,
+  Heart,
+  MessageCircle,
+  Newspaper,
+  Search,
+  Star,
+  Tv,
+  Users,
+} from 'lucide-react';
 import Layout from '../components/Layout';
+import { useAuth } from '../contexts/AuthContext';
+import { Button, PageHeader } from '../components/ui';
+
+const ARTWORK_SLIDES = [
+  {
+    src: 'https://i.pinimg.com/1200x/e7/e4/c8/e7e4c858e93b545565131d027f2aa820.jpg',
+    alt: 'Boys Love artwork still in evening lighting',
+  },
+  {
+    src: 'https://i.pinimg.com/1200x/71/2f/2b/712f2b55f376b49c05d005b814df76d7.jpg',
+    alt: 'Portrait illustration of two BL characters',
+  },
+  {
+    src: 'https://i.pinimg.com/736x/14/c7/aa/14c7aa391cee327a1d8f9235c0104d25.jpg',
+    alt: 'Featured romance scene artwork',
+  },
+  {
+    src: 'https://i.pinimg.com/1200x/49/48/2a/49482a00bc0f54d770dea4fd8947e19a.jpg',
+    alt: 'Editorial fan art composition',
+  },
+];
+
+const FEATURE_PAGES = [
+  {
+    icon: Users,
+    title: 'Community',
+    description:
+      'Read posts from the fandom, share photos, run polls, hide spoilers, and reply in comment threads.',
+    actionLabel: 'Open Community',
+    path: '/community',
+  },
+  {
+    icon: BookOpen,
+    title: 'Fanfiction & Works',
+    description:
+      'Browse multi-chapter stories by fandom or trope, bookmark favorites, leave kudos, or publish your own chapters.',
+    actionLabel: 'Browse Works',
+    path: '/works',
+  },
+  {
+    icon: BookMarked,
+    title: 'Currently Reading',
+    description:
+      'Pick up right where you left off across every fanfiction chapter you are reading.',
+    actionLabel: 'Open Reading List',
+    path: '/currently-reading',
+  },
+  {
+    icon: CalendarDays,
+    title: 'Weekly Airing Calendar',
+    description:
+      'Check ongoing series grouped day by day with today shown first so you never miss an episode.',
+    actionLabel: 'View Calendar',
+    path: '/calendar',
+  },
+  {
+    icon: Heart,
+    title: 'Ships Leaderboard',
+    description:
+      'Vote for your favorite pairings, browse fan-nominated couples, and see how rankings move.',
+    actionLabel: 'Open Ships',
+    path: '/ships',
+  },
+  {
+    icon: Newspaper,
+    title: 'BL News',
+    description:
+      'Catch recent drama announcements, trailers, and industry headlines collected in one feed.',
+    actionLabel: 'Read News',
+    path: '/news',
+  },
+  {
+    icon: Star,
+    title: "Editor's Picks",
+    description:
+      'Explore starter guides, regional highlights, and trope watch lists grouped by theme.',
+    actionLabel: "View Editor's Picks",
+    path: '/editors-picks',
+  },
+  {
+    icon: MessageCircle,
+    title: 'Messages',
+    description:
+      'Chat one-on-one with other fans using text, shared posts, images, and voice notes.',
+    actionLabel: 'Open Messages',
+    path: '/messages',
+  },
+  {
+    icon: Search,
+    title: 'Find Friends',
+    description:
+      'Search BLverse members by username or display name, follow fans, and visit their profiles.',
+    actionLabel: 'Search People',
+    path: '/search/users',
+  },
+  {
+    icon: Tv,
+    title: 'Watch-Along Rooms',
+    description:
+      'Sync up an episode timer with other fans and react live together during new releases.',
+    actionLabel: 'Join Watch-Along',
+    path: '/watchparty',
+  },
+  {
+    icon: Grid3X3,
+    title: 'BL Trope Bingo',
+    description:
+      'Generate randomized 5x5 trope cards for any drama and check squares off as you watch.',
+    actionLabel: 'Play BL Bingo',
+    path: '/bingo',
+  },
+  {
+    icon: Film,
+    title: 'Drama Database & Watchlist',
+    description:
+      'Head to the BLDB page whenever you want to search for dramas, view details, or update your Watchlist.',
+    actionLabel: 'Go to BLDB',
+    path: '/bldb',
+    secondaryLabel: 'My Watchlist',
+    secondaryPath: '/watchlist',
+  },
+  {
+    icon: Bot,
+    title: 'AI Chat Recommender',
+    description:
+      'Smart drama recommendations based on your mood and tropes.',
+    actionLabel: 'Preview',
+    path: '/recommender',
+    badge: 'Coming soon',
+  },
+];
 
 export default function Home() {
   const navigate = useNavigate();
-
-  const heroBackgrounds = [
-   'https://i.pinimg.com/1200x/e7/e4/c8/e7e4c858e93b545565131d027f2aa820.jpg',
-    'https://i.pinimg.com/1200x/71/2f/2b/712f2b55f376b49c05d005b814df76d7.jpg',
-    'https://i.pinimg.com/736x/14/c7/aa/14c7aa391cee327a1d8f9235c0104d25.jpg',
-    'https://i.pinimg.com/736x/47/5c/1f/475c1fdb700f3abcaefd806e7851043b.jpg',
-    'https://i.pinimg.com/1200x/49/48/2a/49482a00bc0f54d770dea4fd8947e19a.jpg',
-    'https://i.pinimg.com/736x/af/80/55/af8055e89be09969c08fd94b47213a22.jpg'
-  ];
-
-  const [heroIndex, setHeroIndex] = useState(0);
+  const { user } = useAuth();
+  const [slideIdx, setSlideIdx] = useState(0);
 
   useEffect(() => {
     const id = setInterval(() => {
-      setHeroIndex((prev) => (prev + 1) % heroBackgrounds.length);
+      setSlideIdx((prev) => (prev + 1) % ARTWORK_SLIDES.length);
     }, 6000);
     return () => clearInterval(id);
-  }, [heroBackgrounds.length]);
+  }, []);
 
-  const features = [
-    {
-      icon: Film,
-      title: 'BLDB',
-      description: 'Comprehensive drama database with ratings, reviews, and streaming links',
-      color: 'from-purple-500 to-pink-500',
-      path: '/bldb',
-    },
-    {
-      icon: Users,
-      title: 'Community',
-      description: 'Connect with fans, share posts, and engage in discussions',
-      color: 'from-blue-500 to-teal-500',
-      path: '/community',
-    },
-    {
-      icon: CalendarDays,
-      title: 'BL Calendar',
-      description: 'Weekly schedule of ongoing & upcoming BL series',
-      color: 'from-pink-500 to-red-500',
-      path: '/calendar',
-    },
-    {
-      icon: BookOpen,
-      title: 'Fanfiction',
-      description: 'Read and write stories inspired by your favorite BL series',
-      color: 'from-teal-500 to-green-500',
-      path: '/fanfiction',
-    },
-    {
-      icon: Newspaper,
-      title: 'BL News',
-      description: 'Stay updated with the latest announcements and actor updates',
-      color: 'from-orange-500 to-yellow-500',
-      path: '/news',
-    },
-    {
-      icon: ShoppingBag,
-      title: 'Merch',
-      description: 'Discover official and fan-made merchandise',
-      color: 'from-indigo-500 to-purple-500',
-      path: '/merch',
-    },
-  ];
+  const currentArt = ARTWORK_SLIDES[slideIdx];
 
   return (
-    <Layout>
-      <div className="space-y-16">
-        <section
-          className="relative overflow-hidden rounded-3xl p-12 text-white shadow-2xl"
-          style={{
-            backgroundImage: `linear-gradient(135deg, rgba(124, 58, 237, 0.55), rgba(236, 72, 153, 0.45), rgba(59, 130, 246, 0.4)), url(${heroBackgrounds[heroIndex]})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            transition: 'background-image 1s ease-in-out',
-          }}
-        >
-          <div className="relative z-10 max-w-3xl space-y-6">
-            <div className="inline-flex items-center gap-2 bg-white/20 backdrop-blur-sm px-4 py-2 rounded-full">
-              <Sparkles size={20} />
-              <span className="text-sm font-semibold">Your BL Hub</span>
-            </div>
-            <h1 className="text-5xl md:text-6xl font-bold leading-tight">
-              Welcome to BLVerse
-            </h1>
-            <p className="text-xl text-white/90 leading-relaxed">
-              Your one-stop destination for all things Boys' Love. Discover dramas, connect with fans, read fanfiction, and explore the vibrant world of BL content.
-            </p>
-            <div className="flex flex-wrap gap-4">
-              <button
-                onClick={() => navigate('/community')}
-                className="px-8 py-3 bg-white text-purple-600 rounded-full font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300"
-              >
-                Join Community
-              </button>
-              <button
-                onClick={() => navigate('/bldb')}
-                className="px-8 py-3 bg-white/20 backdrop-blur-sm text-white border-2 border-white rounded-full font-semibold hover:bg-white hover:text-purple-600 transition-all duration-300"
-              >
-                Explore Dramas
-              </button>
-            </div>
-          </div>
-          <div className="absolute top-0 right-0 w-96 h-96 bg-white/10 rounded-full blur-3xl" />
-          <div className="absolute bottom-0 left-1/2 w-96 h-96 bg-pink-300/20 rounded-full blur-3xl" />
-        </section>
+    <MotionConfig reducedMotion="user">
+      <Layout>
+        <div className="space-y-10 pb-10">
+          <PageHeader
+            title={user?.username ? `Welcome, @${user.username}` : 'Welcome to BLverse'}
+            subtitle="Choose any section below to start reading, posting, voting, or chatting with fans."
+          />
 
-        <section className="space-y-8">
-          <div className="text-center space-y-2">
-            <h2 className="text-4xl font-bold text-gray-800">What is BLVerse?</h2>
-            <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-              Explore our comprehensive features designed for BL fans around the world
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {features.map((feature, index) => (
-              <button
-                key={index}
-                onClick={() => navigate(feature.path)}
-                className="group relative bg-white rounded-2xl p-6 shadow-lg hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 text-left overflow-hidden"
-              >
-                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br opacity-10 group-hover:opacity-20 transition-opacity blur-2xl"
-                  style={{ backgroundImage: `linear-gradient(to bottom right, var(--tw-gradient-stops))` }}
-                />
-                <div className={`inline-flex p-3 rounded-xl bg-gradient-to-br ${feature.color} text-white mb-4 group-hover:scale-110 transition-transform`}>
-                  <feature.icon size={24} />
-                </div>
-                <h3 className="text-xl font-bold text-gray-800 mb-2">
-                  {feature.title}
-                </h3>
-                <p className="text-gray-600 leading-relaxed">
-                  {feature.description}
-                </p>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="rounded-3xl bg-gradient-to-r from-pink-100 via-purple-100 to-blue-100 p-12 space-y-6">
-          <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-2 mb-4">
-              <div className="w-8 h-1 rounded-full bg-pink-500" />
-              <div className="w-8 h-1 rounded-full bg-purple-500" />
-              <div className="w-8 h-1 rounded-full bg-blue-500" />
-              <div className="w-8 h-1 rounded-full bg-green-500" />
-              <div className="w-8 h-1 rounded-full bg-yellow-500" />
-              <div className="w-8 h-1 rounded-full bg-red-500" />
-            </div>
-            <h2 className="text-4xl font-bold text-gray-800">Rainbow Zone</h2>
-            <p className="text-lg text-gray-700 max-w-2xl mx-auto">
-              BLVerse celebrates diversity and inclusion. We're proud to support all forms of love and identity, including GL, lesbian, and all LGBTQ+ content.
-            </p>
-          </div>
-          <div className="flex justify-center">
-            <button
-              onClick={() => navigate('/community')}
-              className="px-8 py-3 bg-gradient-to-r from-pink-500 via-purple-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300"
-            >
-              Explore All Content
-            </button>
-          </div>
-        </section>
-
-        <section className="space-y-8">
-          <div className="text-center">
-            <h2 className="text-4xl font-bold text-gray-800">Curated for You</h2>
-            <p className="text-lg text-gray-600 mt-2">Handpicked recommendations from our editors</p>
-          </div>
-
-          <button
-            onClick={() => navigate('/editors-picks')}
-            className="group relative w-full bg-gradient-to-r from-amber-400 via-orange-400 to-pink-400 rounded-3xl p-8 shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105 overflow-hidden"
+          {/* Featured Overview + Artwork */}
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            className="border border-gray-200 rounded-xl bg-white p-5 sm:p-8"
           >
-            <div className="absolute inset-0 bg-white/20 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="relative z-10 flex items-center justify-between">
-              <div className="text-left text-white space-y-2">
-                <div className="flex items-center gap-2">
-                  <Star size={28} fill="currentColor" />
-                  <h3 className="text-3xl font-bold">Editors' Picks</h3>
-                </div>
-                <p className="text-white/90 text-lg">
-                  Curated lists: BL for beginners, top 2025 releases, and more
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+              <div className="lg:col-span-7 space-y-4">
+                <span className="inline-block px-2.5 py-1 rounded-full bg-rose-tint text-rose text-xs font-semibold">
+                  Everything in BLverse
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 leading-snug">
+                  Your community, fanfiction library, weekly schedule, and ship rankings in one place.
+                </h2>
+                <p className="text-base text-gray-600 leading-relaxed">
+                  Jump into Community conversations, read stories in Works, check what airs today on
+                  the Calendar, or open the BLDB page whenever you want to search for a drama.
                 </p>
+
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <Button variant="primary" onClick={() => navigate('/community')}>
+                    Go to Community
+                    <ArrowRight size={17} />
+                  </Button>
+                  <Button variant="outline" onClick={() => navigate('/works')}>
+                    Read Fanfiction
+                  </Button>
+                  <Button variant="outline" onClick={() => navigate('/bldb')}>
+                    Search on BLDB
+                  </Button>
+                </div>
               </div>
-              <div className="text-white text-6xl font-bold">→</div>
+
+              <div className="lg:col-span-5 space-y-2">
+                <div className="aspect-[16/10] w-full rounded-xl overflow-hidden border border-gray-200 bg-gray-100">
+                  <AnimatePresence mode="wait">
+                    <motion.img
+                      key={currentArt.src}
+                      src={currentArt.src}
+                      alt={currentArt.alt}
+                      initial={{ opacity: 0.3, scale: 1.03 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0.3 }}
+                      transition={{ duration: 0.45 }}
+                      className="w-full h-full object-cover"
+                    />
+                  </AnimatePresence>
+                </div>
+                <div className="flex items-center justify-center gap-1" role="group" aria-label="Switch homepage image">
+                  {ARTWORK_SLIDES.map((s, idx) => (
+                    <button
+                      key={s.src}
+                      type="button"
+                      onClick={() => setSlideIdx(idx)}
+                      aria-label={`Show image ${idx + 1}`}
+                      aria-pressed={idx === slideIdx}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center"
+                    >
+                      <span
+                        className={`block h-2 rounded-full transition-all ${
+                          idx === slideIdx ? 'w-6 bg-rose' : 'w-2 bg-gray-300 hover:bg-gray-400'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-          </button>
-        </section>
-      </div>
-    </Layout>
+          </motion.section>
+
+          {/* All Pages & Features */}
+          <section aria-labelledby="all-pages-heading" className="space-y-4">
+            <div className="border-b border-gray-200 pb-2.5">
+              <h2 id="all-pages-heading" className="text-xl font-bold text-gray-900">
+                Explore BLverse Features
+              </h2>
+              <p className="text-sm text-gray-600">
+                Every tool and page included in your account
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {FEATURE_PAGES.map((item, idx) => {
+                const Icon = item.icon;
+                return (
+                  <motion.div
+                    key={item.path}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: idx * 0.03 }}
+                    className="border border-gray-200 rounded-xl bg-white p-5 flex flex-col justify-between gap-4 hover:border-gray-300 transition-colors"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="w-9 h-9 rounded-lg bg-rose-tint text-rose inline-flex items-center justify-center shrink-0">
+                            <Icon size={18} />
+                          </span>
+                          <h3 className="text-base font-semibold text-gray-900">{item.title}</h3>
+                        </div>
+                        {item.badge && (
+                          <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs font-medium shrink-0">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
+                        {item.description}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate(item.path)}
+                      >
+                        <span>{item.actionLabel}</span>
+                        <ArrowRight size={14} />
+                      </Button>
+
+                      {item.secondaryPath && item.secondaryLabel && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => navigate(item.secondaryPath!)}
+                        >
+                          {item.secondaryLabel}
+                        </Button>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      </Layout>
+    </MotionConfig>
   );
 }

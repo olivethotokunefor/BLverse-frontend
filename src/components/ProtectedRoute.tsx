@@ -9,14 +9,13 @@ type ProtectedRouteProps = {
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { user, loading } = useAuth();
 
-  console.log('ProtectedRoute state:', { loading, user });
-
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-100 to-pink-100">
-        <div className="text-center space-y-4">
-          <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-purple-600 mx-auto" />
-          <p className="text-gray-600 font-medium">Loading BLVerse...</p>
+      <div className="min-h-screen flex items-center justify-center bg-white text-gray-900 p-4">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 mx-auto border-2 border-gray-200 border-t-rose rounded-full animate-spin" />
+          <p className="text-lg font-bold text-gray-900">BLverse</p>
+          <p className="text-sm text-gray-600">Loading your session...</p>
         </div>
       </div>
     );

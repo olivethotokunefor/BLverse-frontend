@@ -1,1 +1,76 @@
 @import "tailwindcss";
+
+@theme {
+  --color-rose: #C2255C;
+  --color-rose-hover: #A61E4D;
+  --color-rose-tint: #FDF2F6;
+
+  /* Compatibility aliases so existing views stay strictly white, dark grey, light grey, and rose */
+  --color-paper: #FFFFFF;
+  --color-paper-alt: #F9FAFB;
+  --color-surface: #FFFFFF;
+  --color-ink: #1F2937;
+  --color-muted: #4B5563;
+  --color-tomato: #C2255C;
+  --color-tomato-hover: #A61E4D;
+  --color-cobalt: #C2255C;
+  --color-cobalt-hover: #A61E4D;
+  --color-butter: #FDF2F6;
+  --color-dark-accent: #C2255C;
+  --color-rule: #E5E7EB;
+  --color-rule-strong: #D1D5DB;
+
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --radius-editorial: 8px;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #FFFFFF;
+    color: #1F2937;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-sans);
+    letter-spacing: -0.015em;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #C2255C;
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  select,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

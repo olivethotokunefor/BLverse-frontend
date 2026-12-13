@@ -13,6 +13,7 @@ export type UserProfile = {
   preferences?: {
     favoriteCountries?: string[];
     favoriteGenres?: string[];
+    weeklyDigest?: boolean;
   };
   profile?: {
     fullName?: string;
@@ -37,10 +38,17 @@ export async function updateCurrentUserProfile(payload: {
   country?: string;
   favoriteDramas?: string[] | string;
   favoriteShips?: string[] | string;
+  weeklyDigest?: boolean;
 }) {
   return apiRequest<UserProfile>('/users/profile', {
     method: 'PUT',
     body: JSON.stringify(payload),
+  });
+}
+
+export async function sendTestWeeklyDigest() {
+  return apiRequest<{ ok: true; sentTo?: string }>('/users/digest/send', {
+    method: 'POST',
   });
 }
 

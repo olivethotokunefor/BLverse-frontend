@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { MessageCircle, X, Tag, Compass, Users, UserPlus, UserCheck } from 'lucide-react';
+import { MessageCircle, Tag, UserCheck, UserPlus, Users, X } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -36,6 +36,21 @@ import PostComposer from '../components/community/PostComposer';
 import PostCard from '../components/community/PostCard';
 import CommentModal from '../components/community/CommentModal';
 import SharePostModal from '../components/community/SharePostModal';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  ListRow,
+  LoadingState,
+  PageHeader,
+  Tabs,
+  type TabItem,
+} from '../components/ui';
+
+const SCOPE_TABS: TabItem<FeedScope>[] = [
+  { value: 'explore', label: 'Explore' },
+  { value: 'following', label: 'Following' },
+];
 
 export default function Community() {
   const { user, loading: authLoading } = useAuth();
@@ -50,7 +65,6 @@ export default function Community() {
   const [success, setSuccess] = useState(false);
   const [cursor, setCursor] = useState<FeedCursor>(undefined);
 
-  // Filters (initialized from URL query params if deep-linked from DramaDetails etc.)
   const [activeTag, setActiveTag] = useState<string | null>(() => {
     const q = new URLSearchParams(window.location.search).get('tag');
     return q ? q.trim() : null;
@@ -63,7 +77,6 @@ export default function Community() {
   const [suggestedUsers, setSuggestedUsers] = useState<UserProfile[]>([]);
   const [followedMap, setFollowedMap] = useState<Record<string, boolean>>({});
 
-  // Comments & Replies state
   const [activeCommentsPostId, setActiveCommentsPostId] = useState<string | null>(null);
   const [comments, setComments] = useState<Record<string, PostComment[]>>({});
   const [commentsLoading, setCommentsLoading] = useState<Record<string, boolean>>({});
@@ -71,14 +84,12 @@ export default function Community() {
   const [replies, setReplies] = useState<Record<string, PostComment[]>>({});
   const [repliesLoading, setRepliesLoading] = useState<Record<string, boolean>>({});
 
-  // Share Modal state
   const [sharingPost, setSharingPost] = useState<CommunityPost | null>(null);
   const [forwardList, setForwardList] = useState<Conversation[]>([]);
   const [forwardLoading, setForwardLoading] = useState(false);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync URL ?tag= changes
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const urlTag = params.get('tag');
@@ -146,7 +157,7 @@ export default function Community() {
     } finally {
       setLoadingMore(false);
     }
-  }, [cursor, loadingMore, activeTag, activeCategory]);
+  }, [cursor, loadingMore, activeTag, activeCategory, feedScope]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -157,7 +168,6 @@ export default function Community() {
     }
   }, [authLoading, loadFirstPage]);
 
-  // Deep-link hash navigation (#post-..., #comment-..., #reply-...)
   useEffect(() => {
     const hash = (location.hash || '').replace('#', '');
     if (!hash) return;
@@ -207,7 +217,6 @@ export default function Community() {
     return () => window.clearTimeout(t);
   }, [location.hash, posts.length]);
 
-  // Infinite scroll
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el) return;
@@ -221,7 +230,6 @@ export default function Community() {
     return () => io.disconnect();
   }, [loadMore]);
 
-  // Real-time SSE subscription
   useEffect(() => {
     const unsub = subscribeCommunityStream({
       post_created: (post) => {
@@ -340,7 +348,6 @@ export default function Community() {
     return () => unsub();
   }, [activeTag, activeCategory, feedScope]);
 
-  // Load suggested fans when Following feed is empty
   useEffect(() => {
     if (!user || feedScope !== 'following' || loading || posts.length > 0) return;
     void fetchSuggestedUsers(6)
@@ -360,7 +367,6 @@ export default function Community() {
     }
   };
 
-  // Handlers
   const handleCreatePost = async (payload: CreatePostInput, imageFile: File | null): Promise<boolean> => {
     if (!user) {
       setError('Please sign in to create a post.');
@@ -608,27 +614,19 @@ export default function Community() {
   if (authLoading) {
     return (
       <Layout>
-        <div className="flex items-center justify-center h-96">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600" />
-        </div>
+        <LoadingState label="Loading community..." />
       </Layout>
     );
   }
 
   return (
     <Layout>
-      <div className="max-w-3xl mx-auto space-y-6 pb-12">
-        {/* Header */}
-        <div className="text-center space-y-1.5">
-          <h1 className="text-4xl font-extrabold bg-gradient-to-r from-purple-600 via-pink-500 to-amber-500 bg-clip-text text-transparent">
-            Community
-          </h1>
-          <p className="text-sm text-gray-600">
-            Share theories, polls, fanart, and drama reactions with fellow BL fans
-          </p>
-        </div>
+      <div className="max-w-[600px] mx-auto space-y-5 pb-12">
+        <PageHeader
+          title="Community"
+          subtitle="Share drama thoughts, photos, polls, and recommendations."
+        />
 
-        {/* Composer or Sign-in Banner */}
         {user ? (
           <PostComposer
             posting={posting}
@@ -638,195 +636,171 @@ export default function Community() {
             onSubmit={handleCreatePost}
           />
         ) : (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-center text-sm text-amber-900">
-            Please{' '}
-            <button onClick={() => navigate('/login')} className="font-bold underline text-purple-700">
-              sign in
-            </button>{' '}
-            to create posts, vote in polls, or leave comments.
+          <div className="border border-gray-200 bg-gray-50 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-base text-gray-800">
+              Sign in to create posts, vote in polls, or comment.
+            </p>
+            <Button variant="primary" size="sm" onClick={() => navigate('/login')}>
+              Sign in
+            </Button>
           </div>
         )}
 
-        {/* Feed Scope Tabs: Explore vs Following */}
         {user && (
-          <div className="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-purple-100 shadow-xs">
-            <button
-              type="button"
-              onClick={() => setFeedScope('explore')}
-              className={`flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                feedScope === 'explore'
-                  ? 'bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              <Compass size={15} /> Explore
-            </button>
-            <button
-              type="button"
-              onClick={() => setFeedScope('following')}
-              className={`flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                feedScope === 'following'
-                  ? 'bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-              }`}
-            >
-              <Users size={15} /> Following
-            </button>
-          </div>
+          <Tabs
+            items={SCOPE_TABS}
+            value={feedScope}
+            onChange={setFeedScope}
+            ariaLabel="Feed scope"
+          />
         )}
 
-        {/* Category Filter Bar */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {/* Category Filters */}
+        <div
+          className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+          role="group"
+          aria-label="Filter by category"
+        >
           <button
             type="button"
             onClick={() => setActiveCategory(null)}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold shrink-0 border transition ${
+            aria-pressed={activeCategory === null}
+            className={`min-h-[44px] px-3.5 py-1.5 rounded-lg text-sm font-medium shrink-0 border transition-colors ${
               activeCategory === null
-                ? 'bg-gray-900 text-white border-gray-900 shadow-xs'
-                : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'
+                ? 'bg-gray-900 text-white border-gray-900'
+                : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
             }`}
           >
-            All Posts
+            All
           </button>
           {POST_CATEGORIES.map((cat) => {
             const active = activeCategory === cat.value;
+            const Icon = cat.icon;
             return (
               <button
                 key={cat.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setActiveCategory(active ? null : cat.value)}
-                className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold shrink-0 border transition ${
+                className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium shrink-0 border transition-colors ${
                   active
-                    ? `${cat.badgeClass} ring-2 ring-purple-400/30 shadow-xs`
-                    : 'bg-white text-gray-600 border-gray-200 hover:border-purple-200'
+                    ? 'bg-rose text-white border-rose'
+                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
                 }`}
               >
-                <span>{cat.emoji}</span>
+                <Icon size={15} />
                 <span>{cat.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Active Tag Filter Banner */}
+        {/* Active Tag Banner */}
         {activeTag && (
-          <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-purple-50 border border-purple-200 text-sm">
-            <div className="flex items-center gap-2 text-purple-900 font-medium">
-              <Tag size={15} className="text-purple-600" />
+          <div className="flex items-center justify-between px-4 py-2.5 rounded-lg bg-rose-tint border border-rose/20 text-sm">
+            <div className="flex items-center gap-2 text-gray-900 font-medium">
+              <Tag size={15} className="text-rose" />
               <span>
-                Filtering by <span className="font-bold">#{activeTag}</span>
+                Showing <span className="font-semibold">#{activeTag}</span>
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => selectTag(null)}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-xs font-semibold text-purple-700 hover:bg-purple-100 border border-purple-200"
-            >
-              <X size={12} /> Clear
-            </button>
+            <Button variant="outline" size="sm" onClick={() => selectTag(null)}>
+              <X size={14} /> Clear
+            </Button>
           </div>
         )}
 
-        {/* Feed */}
+        {/* Centred Instagram-Style Feed */}
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-16 space-y-3">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600" />
-            <p className="text-sm text-gray-500">Loading posts...</p>
-          </div>
+          <LoadingState label="Loading posts..." />
         ) : error && posts.length === 0 ? (
-          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center space-y-3">
-            <p className="text-rose-700 text-sm">{error}</p>
-            <button
-              onClick={() => void loadFirstPage()}
-              className="px-5 py-2 bg-rose-600 text-white text-xs font-semibold rounded-full hover:bg-rose-700"
-            >
-              Retry
-            </button>
-          </div>
+          <ErrorState message={error} onRetry={() => void loadFirstPage()} />
         ) : posts.length === 0 ? (
-          <div className="text-center py-12 px-6 bg-white rounded-3xl border border-purple-50 shadow-xs space-y-6">
-            <div>
-              <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-purple-50 mb-3">
-                {feedScope === 'following' ? (
-                  <Users className="text-purple-500" size={28} />
-                ) : (
-                  <MessageCircle className="text-purple-500" size={28} />
-                )}
-              </div>
-              <p className="text-gray-800 text-base font-bold">
-                {feedScope === 'following'
-                  ? 'Your Following feed is quiet'
-                  : 'No posts match this filter yet'}
-              </p>
-              <p className="text-gray-500 text-xs mt-1">
-                {feedScope === 'following'
-                  ? 'Follow fellow BL fans below to see their posts, polls, and reactions here!'
+          <div className="space-y-6">
+            <EmptyState
+              icon={feedScope === 'following' ? <Users size={20} /> : <MessageCircle size={20} />}
+              title={
+                feedScope === 'following'
+                  ? 'Your Following feed is empty'
+                  : 'No posts yet'
+              }
+              description={
+                feedScope === 'following'
+                  ? 'Follow people below to see their posts here.'
                   : activeTag || activeCategory
-                  ? 'Try clearing filters or be the first to post here!'
-                  : 'Be the first to start a conversation!'}
-              </p>
-            </div>
+                  ? 'Try clearing your filter or create the first post here.'
+                  : 'Be the first to share something.'
+              }
+              action={
+                feedScope === 'following' ? (
+                  <Button variant="outline" onClick={() => setFeedScope('explore')}>
+                    Switch to Explore
+                  </Button>
+                ) : activeTag || activeCategory ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setActiveCategory(null);
+                      selectTag(null);
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
+            />
 
             {feedScope === 'following' && suggestedUsers.length > 0 && (
-              <div className="max-w-lg mx-auto text-left space-y-2.5">
-                <div className="text-xs font-bold uppercase tracking-wider text-purple-700">
-                  Suggested Fans to Follow
+              <section aria-labelledby="suggested-fans-heading" className="space-y-2">
+                <h2 id="suggested-fans-heading" className="text-base font-semibold text-gray-900 pb-1 border-b border-gray-200">
+                  Suggested fans to follow
+                </h2>
+                <div>
+                  {suggestedUsers.map((u) => {
+                    const name = u.profile?.fullName || u.username;
+                    const isFollowed = !!followedMap[u._id];
+                    return (
+                      <ListRow
+                        key={u._id}
+                        meta={`@${u.username}`}
+                        title={
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/profile/${u.username}`)}
+                            className="hover:text-rose transition-colors text-left"
+                          >
+                            {name}
+                          </button>
+                        }
+                        leading={
+                          u.profile?.avatar ? (
+                            <img
+                              src={resolveMediaUrl(u.profile.avatar)}
+                              alt={`${name} avatar`}
+                              className="w-10 h-10 rounded-full object-cover border border-gray-200"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center font-semibold text-sm">
+                              {name[0]?.toUpperCase() || 'U'}
+                            </div>
+                          )
+                        }
+                        trailing={
+                          <Button
+                            type="button"
+                            variant={isFollowed ? 'outline' : 'primary'}
+                            size="sm"
+                            onClick={() => void handleFollowSuggested(u._id)}
+                          >
+                            {isFollowed ? <UserCheck size={14} /> : <UserPlus size={14} />}
+                            {isFollowed ? 'Following' : 'Follow'}
+                          </Button>
+                        }
+                      />
+                    );
+                  })}
                 </div>
-                {suggestedUsers.map((u) => {
-                  const name = u.profile?.fullName || u.username;
-                  const isFollowed = !!followedMap[u._id];
-                  return (
-                    <div
-                      key={u._id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-gray-100 bg-gray-50/70"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/profile/${u.username}`)}
-                        className="flex items-center gap-3 min-w-0 text-left"
-                      >
-                        {u.profile?.avatar ? (
-                          <img
-                            src={resolveMediaUrl(u.profile.avatar)}
-                            alt={name}
-                            className="w-9 h-9 rounded-full object-cover shrink-0"
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 text-white flex items-center justify-center font-bold text-xs shrink-0">
-                            {name[0]?.toUpperCase() || 'U'}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-gray-900 truncate">{name}</div>
-                          <div className="text-xs text-gray-500 truncate">@{u.username}</div>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleFollowSuggested(u._id)}
-                        className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 transition ${
-                          isFollowed
-                            ? 'bg-purple-100 text-purple-800 border border-purple-300'
-                            : 'bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-xs'
-                        }`}
-                      >
-                        {isFollowed ? <UserCheck size={13} /> : <UserPlus size={13} />}
-                        {isFollowed ? 'Following' : 'Follow'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {feedScope === 'following' && (
-              <button
-                type="button"
-                onClick={() => setFeedScope('explore')}
-                className="px-5 py-2 rounded-full bg-purple-50 text-purple-700 hover:bg-purple-100 text-xs font-bold transition"
-              >
-                Browse Explore Feed
-              </button>
+              </section>
             )}
           </div>
         ) : (
@@ -851,11 +825,10 @@ export default function Community() {
 
         <div ref={sentinelRef} className="h-8" />
         {loadingMore && (
-          <div className="flex justify-center py-4 text-xs text-gray-500">Loading more posts...</div>
+          <div className="flex justify-center py-4 text-sm text-gray-500">Loading more posts...</div>
         )}
       </div>
 
-      {/* Comments Drawer */}
       {activeCommentsPost && (
         <CommentModal
           post={activeCommentsPost}
@@ -883,7 +856,6 @@ export default function Community() {
         />
       )}
 
-      {/* Share Modal */}
       {sharingPost && (
         <SharePostModal
           post={sharingPost}

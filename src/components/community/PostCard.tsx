@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Heart, MessageCircle, Pencil, Trash2, Share2, Eye, EyeOff } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Eye, EyeOff, Heart, MessageCircle, Pencil, Send, Trash2 } from 'lucide-react';
 import type { CommunityPost, PostCategory } from '../../api/community';
 import { resolveMediaUrl } from '../../utils/media';
 import { POST_CATEGORIES, extractHashtags, getCategoryMeta, timeAgo } from './constants';
 import RichTextRenderer from './RichTextRenderer';
 import PollWidget from './PollWidget';
+import { Button, Input, Textarea } from '../ui';
 
 type Props = {
   post: CommunityPost;
@@ -40,13 +42,11 @@ export default function PostCard({
   const [editHasSpoiler, setEditHasSpoiler] = useState(!!post.hasSpoiler);
   const [editSpoilerLabel, setEditSpoilerLabel] = useState(post.spoilerLabel || '');
   const [saving, setSaving] = useState(false);
-
-  // Local spoiler shield state (collapsed by default if post.hasSpoiler === true)
   const [spoilerRevealed, setSpoilerRevealed] = useState(false);
 
   const isMine = !!(currentUserId && post.user && post.user._id === currentUserId);
   const catMeta = getCategoryMeta(post.category);
-  const authorName = post.user?.profile?.fullName || post.user?.username || 'Unknown';
+  const authorName = post.user?.profile?.fullName || post.user?.username || 'Reader';
   const authorHandle = post.user?.username || 'unknown';
   const avatarUrl = post.user?.profile?.avatar ? resolveMediaUrl(post.user.profile.avatar) : '';
 
@@ -81,97 +81,95 @@ export default function PostCard({
   };
 
   const isShielded = !!post.hasSpoiler && !spoilerRevealed && !editing;
+  const hasImage = !!post.mediaUrl;
+  const commentCount = post.commentsCount ?? 0;
 
   return (
     <article
       id={`post-${post._id}`}
-      className="bg-white rounded-3xl shadow-sm hover:shadow-md transition-shadow border border-purple-50/80 p-5 md:p-6 space-y-4"
+      className="bg-white border border-gray-200 rounded-xl overflow-hidden"
     >
-      {/* Post Header */}
-      <div className="flex items-start justify-between gap-3">
+      {/* Header: Avatar, Username, Time, Edit/Delete */}
+      <div className="px-4 py-3 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => onNavigateProfile(authorHandle || post.user._id)}
-          className="flex items-center gap-3 text-left group"
+          className="min-h-[44px] flex items-center gap-3 text-left group min-w-0"
         >
           {avatarUrl ? (
             <img
               src={avatarUrl}
-              alt={authorName}
-              className="w-10 h-10 rounded-full object-cover border border-purple-100 shrink-0"
+              alt={`${authorName} avatar`}
+              className="w-10 h-10 rounded-full object-cover border border-gray-200 shrink-0"
             />
           ) : (
-            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-sm font-bold shrink-0 shadow-xs">
+            <div className="w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center text-sm font-semibold shrink-0">
               {authorName[0]?.toUpperCase() || 'U'}
             </div>
           )}
-          <div>
-            <div className="font-semibold text-gray-900 group-hover:text-purple-600 transition-colors leading-tight">
-              {authorName}
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-gray-900 group-hover:text-rose truncate transition-colors">
+              {authorHandle}
             </div>
             <div className="text-xs text-gray-500 flex items-center gap-1.5">
-              <span>@{authorHandle}</span>
-              <span>•</span>
               <span>{timeAgo(post.createdAt)}</span>
+              <span aria-hidden="true">·</span>
+              <span>{catMeta.label}</span>
             </div>
           </div>
         </button>
 
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${catMeta.badgeClass}`}
-          >
-            <span>{catMeta.emoji}</span>
-            <span>{catMeta.label}</span>
-          </span>
-
-          {isMine && !editing && (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={startEdit}
-                className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-                title="Edit post"
-              >
-                <Pencil size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={() => onDelete(post._id)}
-                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
-                title="Delete post"
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          )}
-        </div>
+        {isMine && !editing && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={startEdit}
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+              aria-label="Edit post"
+            >
+              <Pencil size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => void onDelete(post._id)}
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-rose-tint hover:text-rose"
+              aria-label="Delete post"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Body or Edit Mode */}
+      {/* Edit Mode */}
       {editing ? (
-        <div className="space-y-3 p-3 rounded-2xl bg-gray-50 border border-gray-200">
+        <div className="px-4 pb-4 space-y-3 border-t border-gray-200 pt-3 bg-gray-50">
           <div className="flex flex-wrap gap-1.5">
-            {POST_CATEGORIES.map((cat) => (
-              <button
-                key={cat.value}
-                type="button"
-                onClick={() => setEditCategory(cat.value)}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                  editCategory === cat.value
-                    ? `${cat.badgeClass} ring-1 ring-purple-400`
-                    : 'bg-white text-gray-600 border-gray-200'
-                }`}
-              >
-                {cat.emoji} {cat.label}
-              </button>
-            ))}
+            {POST_CATEGORIES.map((cat) => {
+              const Icon = cat.icon;
+              return (
+                <button
+                  key={cat.value}
+                  type="button"
+                  onClick={() => setEditCategory(cat.value)}
+                  className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border ${
+                    editCategory === cat.value
+                      ? 'bg-rose text-white border-rose'
+                      : 'bg-white text-gray-700 border-gray-200'
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{cat.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <textarea
+          <Textarea
+            label="Edit post"
+            hideLabel
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
-            className="w-full p-3 border border-gray-300 rounded-xl bg-white focus:ring-2 focus:ring-purple-500 outline-none text-sm"
             rows={3}
           />
 
@@ -179,181 +177,202 @@ export default function PostCard({
             <button
               type="button"
               onClick={() => insertIntoEdit('#')}
-              className="px-2.5 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200"
+              className="min-h-[44px] px-3 py-1 rounded-lg text-xs font-medium bg-white text-gray-700 border border-gray-200 hover:bg-gray-100"
             >
               # Hashtag
             </button>
             <button
               type="button"
               onClick={() => insertIntoEdit('@')}
-              className="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200"
+              className="min-h-[44px] px-3 py-1 rounded-lg text-xs font-medium bg-white text-gray-700 border border-gray-200 hover:bg-gray-100"
             >
               @ Mention
             </button>
             <button
               type="button"
               onClick={() => setEditHasSpoiler((v) => !v)}
-              className={`px-2.5 py-1 rounded-full text-xs font-medium border ${
-                editHasSpoiler ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-rose-700 border-rose-200'
+              className={`min-h-[44px] px-3 py-1 rounded-lg text-xs font-medium border ${
+                editHasSpoiler
+                  ? 'bg-rose-tint text-rose border-rose/40'
+                  : 'bg-white text-gray-700 border-gray-200'
               }`}
             >
-              {editHasSpoiler ? 'Spoiler Shield: ON' : 'Blur Whole Post'}
+              {editHasSpoiler ? 'Spoiler shield on' : 'Hide spoilers'}
             </button>
           </div>
 
           {editHasSpoiler && (
-            <input
-              type="text"
+            <Input
+              label="Spoiler warning"
               value={editSpoilerLabel}
               onChange={(e) => setEditSpoilerLabel(e.target.value)}
-              placeholder="Spoiler label (e.g. Ep 8 ending)"
-              className="w-full px-3 py-1.5 rounded-lg border border-rose-200 bg-white text-xs"
+              placeholder="e.g. Ep 8 ending"
             />
           )}
 
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="px-4 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-full hover:bg-emerald-700 disabled:opacity-60"
-            >
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="primary" size="sm" onClick={() => void handleSave()} disabled={saving}>
               {saving ? 'Saving...' : 'Save'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="px-4 py-1.5 bg-gray-200 text-gray-800 text-xs font-semibold rounded-full hover:bg-gray-300"
-            >
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setEditing(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
+      ) : isShielded ? (
+        <div className="mx-4 mb-4 rounded-lg border border-gray-200 bg-gray-50 p-6 text-center space-y-3">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-900 text-white text-xs font-semibold">
+            <EyeOff size={13} />
+            Spoiler hidden
+          </div>
+          {post.spoilerLabel && (
+            <p className="text-base font-medium text-gray-900">{post.spoilerLabel}</p>
+          )}
+          <Button variant="outline" size="sm" onClick={() => setSpoilerRevealed(true)}>
+            <Eye size={15} /> Show post
+          </Button>
+        </div>
       ) : (
-        <div className="relative">
-          {/* Spoiler Gate Overlay */}
-          {isShielded && (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-5 text-center space-y-2.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-bold">
-                <EyeOff size={13} />
-                SPOILER ALERT
-              </div>
-              {post.spoilerLabel && (
-                <p className="text-sm font-semibold text-rose-950">Contains spoilers for: {post.spoilerLabel}</p>
-              )}
-              <p className="text-xs text-rose-700">This post has been hidden to protect your viewing experience.</p>
+        <>
+          {post.hasSpoiler && spoilerRevealed && (
+            <div className="mx-4 mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-gray-50 border border-gray-200 text-xs text-gray-700">
+              <span>Spoiler{post.spoilerLabel ? `: ${post.spoilerLabel}` : ''}</span>
               <button
                 type="button"
-                onClick={() => setSpoilerRevealed(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white border border-rose-300 text-rose-700 hover:bg-rose-100 text-xs font-bold shadow-xs transition"
+                onClick={() => setSpoilerRevealed(false)}
+                className="min-h-[36px] px-2 font-semibold text-rose hover:underline"
               >
-                <Eye size={13} /> Reveal Post
+                Hide
               </button>
             </div>
           )}
 
-          {!isShielded && (
-            <div className="space-y-3">
-              {post.hasSpoiler && spoilerRevealed && (
-                <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-100 text-xs text-rose-800">
-                  <span>
-                    Spoiler{post.spoilerLabel ? `: ${post.spoilerLabel}` : ' revealed'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSpoilerRevealed(false)}
-                    className="font-semibold underline hover:text-rose-950"
-                  >
-                    Hide again
-                  </button>
-                </div>
-              )}
+          {/* Media: ONLY shown if post has an image */}
+          {hasImage && (
+            <div className="w-full border-y border-gray-200 bg-gray-50 flex justify-center">
+              <img
+                src={resolveMediaUrl(post.mediaUrl!)}
+                alt={`Post image by ${authorHandle}`}
+                loading="lazy"
+                className="w-full max-h-[540px] object-contain"
+              />
+            </div>
+          )}
 
-              <div className="text-gray-800 leading-relaxed text-sm md:text-base">
+          {/* Text-only posts get clean prominent body right above actions (no empty image box) */}
+          {!hasImage && (
+            <div className="px-4 pt-1 pb-3 text-base text-gray-900 leading-relaxed">
+              <RichTextRenderer
+                text={post.content}
+                onMentionClick={onNavigateProfile}
+                onTagClick={onTagClick}
+              />
+            </div>
+          )}
+
+          {post.poll && post.poll.options && post.poll.options.length >= 2 && (
+            <div className="px-4 pb-3">
+              <PollWidget
+                poll={post.poll}
+                isAuthenticated={!!currentUserId}
+                onVote={(optionIndex) => onVotePoll(post._id, optionIndex)}
+              />
+            </div>
+          )}
+
+          {/* Action Bar: Like, Comment, Share */}
+          <div className="px-2 pt-1 flex items-center gap-1 border-t border-gray-100">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.9 }}
+              onClick={() => onToggleLike(post._id)}
+              aria-pressed={!!post.likedByMe}
+              aria-label={`Like post (${post.likesCount})`}
+              className={`min-w-[44px] min-h-[44px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-sm font-medium transition-colors ${
+                post.likedByMe ? 'text-rose' : 'text-gray-700 hover:bg-gray-100'
+              }`}
+            >
+              <motion.span
+                key={post.likedByMe ? 'liked' : 'unliked'}
+                initial={{ scale: 0.85 }}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.18 }}
+                className="inline-flex"
+              >
+                <Heart size={20} fill={post.likedByMe ? 'currentColor' : 'none'} />
+              </motion.span>
+              <span className="tabular-nums">{post.likesCount}</span>
+            </motion.button>
+
+            <button
+              type="button"
+              onClick={() => onOpenComments(post._id)}
+              aria-label={`Comments (${commentCount})`}
+              className="min-w-[44px] min-h-[44px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+            >
+              <MessageCircle size={20} />
+              <span className="tabular-nums">{commentCount}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onShare(post)}
+              aria-label="Share post"
+              className="min-w-[44px] min-h-[44px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+            >
+              <Send size={19} />
+            </button>
+          </div>
+
+          {/* Likes + Caption (when image post) + View all comments */}
+          <div className="px-4 pb-4 space-y-1.5">
+            {hasImage && (
+              <div className="text-base text-gray-900 leading-relaxed">
+                <button
+                  type="button"
+                  onClick={() => onNavigateProfile(authorHandle || post.user._id)}
+                  className="font-semibold text-gray-900 hover:text-rose mr-2"
+                >
+                  {authorHandle}
+                </button>
                 <RichTextRenderer
                   text={post.content}
                   onMentionClick={onNavigateProfile}
                   onTagClick={onTagClick}
                 />
               </div>
+            )}
 
-              {extractHashtags(post.content).length === 0 && post.tags && post.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {post.tags.map((tag, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => onTagClick(tag)}
-                      className="text-xs font-medium text-purple-600 hover:underline bg-purple-50 px-2.5 py-0.5 rounded-full"
-                      title={`Filter by #${tag}`}
-                    >
-                      #{tag}
-                    </button>
-                  ))}
-                </div>
-              )}
+            {extractHashtags(post.content).length === 0 && post.tags && post.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {post.tags.map((tag, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => onTagClick(tag)}
+                    className="text-sm font-medium text-rose hover:underline"
+                    title={`Filter by #${tag}`}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
 
-              {post.poll && post.poll.options && post.poll.options.length >= 2 && (
-                <PollWidget
-                  poll={post.poll}
-                  isAuthenticated={!!currentUserId}
-                  onVote={(optionIndex) => onVotePoll(post._id, optionIndex)}
-                />
-              )}
-
-              {post.mediaUrl && (
-                <div className="rounded-2xl overflow-hidden border border-gray-100 bg-gray-50 max-h-[500px] flex justify-center">
-                  <img
-                    src={resolveMediaUrl(post.mediaUrl)}
-                    alt="post media"
-                    loading="lazy"
-                    className="max-w-full max-h-[500px] object-contain"
-                  />
-                </div>
-              )}
+            <div>
+              <button
+                type="button"
+                onClick={() => onOpenComments(post._id)}
+                className="min-h-[44px] inline-flex items-center text-sm text-gray-600 hover:text-gray-900 font-medium"
+              >
+                {commentCount > 0
+                  ? `View all ${commentCount} ${commentCount === 1 ? 'comment' : 'comments'}`
+                  : 'Add a comment...'}
+              </button>
             </div>
-          )}
-        </div>
+          </div>
+        </>
       )}
-
-      {/* Action Footer */}
-      <div className="flex items-center gap-6 pt-3 border-t border-gray-100">
-        <button
-          type="button"
-          onClick={() => onToggleLike(post._id)}
-          aria-pressed={!!post.likedByMe}
-          className={`flex items-center gap-1.5 text-sm transition-colors group ${
-            post.likedByMe ? 'text-pink-600 font-semibold' : 'text-gray-600 hover:text-pink-500'
-          }`}
-        >
-          <Heart
-            size={18}
-            fill={post.likedByMe ? 'currentColor' : 'none'}
-            className="group-hover:scale-110 transition-transform"
-          />
-          <span>{post.likesCount}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenComments(post._id)}
-          className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-blue-600 transition-colors"
-          title="Comments"
-        >
-          <MessageCircle size={18} />
-          <span className="font-medium">{post.commentsCount ?? 0}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onShare(post)}
-          className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-purple-600 transition-colors group"
-        >
-          <Share2 size={17} className="group-hover:scale-110 transition-transform" />
-          <span className="font-medium">Share</span>
-        </button>
-      </div>
     </article>
   );
 }
-

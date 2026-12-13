@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Heart, Pencil, Trash2, X } from 'lucide-react';
 import type { CommunityPost, PostComment } from '../../api/community';
 import { searchUsers, type UserProfile } from '../../api/users';
 import { resolveMediaUrl } from '../../utils/media';
 import RichTextRenderer from './RichTextRenderer';
+import { Button, Input } from '../ui';
 
 type Props = {
   post: CommunityPost;
@@ -63,6 +65,8 @@ export default function CommentModal({
   const [mentionLoading, setMentionLoading] = useState(false);
   const [mentionIndex, setMentionIndex] = useState(0);
   const mentionTimerRef = useRef<number | null>(null);
+  const headingId = useId();
+  const commentFieldId = useId();
 
   useEffect(() => {
     if (!mentionOpen) return;
@@ -172,19 +176,19 @@ export default function CommentModal({
   };
 
   const renderAvatar = (u?: PostComment['user'], size: 'md' | 'sm' = 'md') => {
-    const cls = size === 'md' ? 'w-8 h-8 text-xs' : 'w-6 h-6 text-[10px]';
+    const cls = size === 'md' ? 'w-9 h-9 text-xs' : 'w-7 h-7 text-xs';
     if (u?.profile?.avatar) {
       return (
         <img
           src={resolveMediaUrl(u.profile.avatar)}
-          alt={u.username}
-          className={`${cls} rounded-full object-cover shrink-0`}
+          alt={`${u.username} avatar`}
+          className={`${cls} rounded-full object-cover border border-gray-200 shrink-0`}
         />
       );
     }
     return (
       <div
-        className={`${cls} rounded-full bg-gradient-to-br from-purple-500 to-pink-500 text-white flex items-center justify-center font-semibold shrink-0`}
+        className={`${cls} rounded-full bg-gray-900 text-white flex items-center justify-center font-semibold shrink-0`}
       >
         {u?.username?.[0]?.toUpperCase() || 'U'}
       </div>
@@ -192,38 +196,51 @@ export default function CommentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 z-50 bg-white rounded-t-3xl shadow-2xl max-h-[82vh] h-[75vh] w-full sm:max-w-2xl sm:mx-auto flex flex-col">
-        <div className="px-5 py-3.5 border-b flex items-center justify-between sticky top-0 bg-white rounded-t-3xl">
-          <div className="text-sm font-bold text-gray-800">
+    <div
+      className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={headingId}
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, y: 28 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        className="relative bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-xl border border-gray-200 max-h-[88vh] h-[80vh] sm:h-[620px] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between shrink-0">
+          <h2 id={headingId} className="text-base font-semibold text-gray-900">
             Comments ({post.commentsCount ?? comments.length})
-          </div>
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full text-gray-500 hover:text-gray-800 hover:bg-gray-100"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
             aria-label="Close comments"
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto p-4 divide-y divide-gray-100">
           {commentsLoading ? (
-            <p className="text-sm text-gray-500">Loading comments...</p>
+            <p className="text-base text-gray-500 py-8 text-center">Loading comments...</p>
           ) : comments.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-8">No comments yet. Start the conversation!</p>
+            <p className="text-base text-gray-500 text-center py-10">
+              No comments yet. Be the first to comment.
+            </p>
           ) : (
             comments.map((c) => (
-              <div key={c._id} id={`comment-${c._id}`} className="flex items-start gap-3">
+              <div key={c._id} id={`comment-${c._id}`} className="flex items-start gap-3 py-3.5 first:pt-1">
                 {renderAvatar(c.user, 'md')}
-                <div className="bg-gray-50 rounded-2xl px-3.5 py-2.5 flex-1">
+                <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => onNavigateProfile(c.user.username || c.user._id)}
-                      className="text-sm font-semibold text-gray-800 hover:text-purple-600"
+                      className="text-sm font-semibold text-gray-900 hover:text-rose text-left"
                     >
                       {c.user.username}
                     </button>
@@ -232,42 +249,41 @@ export default function CommentModal({
                         <button
                           type="button"
                           onClick={() => setEditingComments((prev) => ({ ...prev, [c._id]: c.content }))}
-                          className="p-1 rounded hover:bg-gray-200 text-gray-600"
-                          title="Edit"
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-900"
+                          aria-label="Edit comment"
                         >
-                          <Pencil size={13} />
+                          <Pencil size={14} />
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteComment(c._id, post._id)}
-                          className="p-1 rounded hover:bg-gray-200 text-rose-600"
-                          title="Delete"
+                          onClick={() => void onDeleteComment(c._id, post._id)}
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-rose-tint text-rose"
+                          aria-label="Delete comment"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                         </button>
                       </div>
                     )}
                   </div>
 
                   {editingComments[c._id] !== undefined ? (
-                    <div className="mt-1 space-y-2">
-                      <input
+                    <div className="mt-2 space-y-2">
+                      <Input
+                        label="Edit comment"
+                        hideLabel
                         value={editingComments[c._id]}
                         onChange={(e) =>
                           setEditingComments((prev) => ({ ...prev, [c._id]: e.target.value }))
                         }
-                        className="w-full p-2 border rounded-lg text-sm bg-white"
                       />
                       <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => saveEdit(c._id)}
-                          className="px-3 py-1 bg-emerald-600 text-white rounded-full text-xs font-semibold"
-                        >
+                        <Button type="button" variant="primary" size="sm" onClick={() => void saveEdit(c._id)}>
                           Save
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() =>
                             setEditingComments((prev) => {
                               const next = { ...prev };
@@ -275,14 +291,13 @@ export default function CommentModal({
                               return next;
                             })
                           }
-                          className="px-3 py-1 bg-gray-200 rounded-full text-xs font-semibold"
                         >
                           Cancel
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
-                    <div className="text-sm text-gray-700 mt-0.5">
+                    <div className="text-base text-gray-800 mt-0.5 leading-relaxed">
                       <RichTextRenderer
                         text={c.content}
                         onMentionClick={onNavigateProfile}
@@ -291,24 +306,21 @@ export default function CommentModal({
                     </div>
                   )}
 
-                  <div className="text-[11px] text-gray-400 mt-1">
-                    {new Date(c.createdAt).toLocaleString()}
-                  </div>
-
-                  <div className="mt-2 flex items-center gap-4">
+                  <div className="mt-1.5 flex items-center gap-4 text-xs text-gray-500">
+                    <span>{new Date(c.createdAt).toLocaleDateString()}</span>
                     <button
                       type="button"
-                      className={`text-xs flex items-center gap-1 ${
-                        c.likedByMe ? 'text-pink-600 font-semibold' : 'text-gray-600 hover:text-pink-600'
+                      className={`min-h-[36px] px-1.5 inline-flex items-center gap-1 ${
+                        c.likedByMe ? 'text-rose font-semibold' : 'text-gray-600 hover:text-rose'
                       }`}
                       onClick={() => onLikeComment(c._id)}
                     >
                       <Heart size={13} className={c.likedByMe ? 'fill-current' : ''} />
-                      <span>{c.likesCount ?? 0}</span>
+                      <span className="tabular-nums">{c.likesCount ?? 0}</span>
                     </button>
                     <button
                       type="button"
-                      className="text-xs text-purple-600 hover:underline font-medium"
+                      className="min-h-[36px] px-1.5 text-gray-600 hover:text-gray-900 font-medium"
                       onClick={() => onToggleReplies(c._id)}
                     >
                       {openReplies[c._id] ? 'Hide replies' : 'Reply'}
@@ -316,24 +328,25 @@ export default function CommentModal({
                     </button>
                   </div>
 
+                  {/* Indented Replies */}
                   {openReplies[c._id] && (
-                    <div className="mt-2.5 ml-4 space-y-2 border-l-2 border-purple-100 pl-3">
+                    <div className="mt-2 ml-3 space-y-3 border-l-2 border-gray-200 pl-3">
                       {repliesLoading[c._id] ? (
-                        <div className="text-xs text-gray-500">Loading replies…</div>
+                        <div className="text-sm text-gray-500">Loading replies...</div>
                       ) : (
-                        <div className="space-y-2">
+                        <div className="space-y-3">
                           {(replies[c._id] || []).map((r) => (
-                            <div key={r._id} id={`reply-${r._id}`} className="flex items-start gap-2">
+                            <div key={r._id} id={`reply-${r._id}`} className="flex items-start gap-2.5">
                               {renderAvatar(r.user, 'sm')}
-                              <div className="bg-white rounded-xl px-2.5 py-1.5 flex-1 border border-gray-100">
+                              <div className="flex-1 min-w-0">
                                 <button
                                   type="button"
                                   onClick={() => onNavigateProfile(r.user.username || r.user._id)}
-                                  className="text-xs font-semibold text-gray-800 hover:text-purple-600"
+                                  className="text-xs font-semibold text-gray-900 hover:text-rose"
                                 >
                                   {r.user.username}
                                 </button>
-                                <div className="text-xs text-gray-700 mt-0.5">
+                                <div className="text-sm text-gray-800 mt-0.5">
                                   <RichTextRenderer
                                     text={r.content}
                                     onMentionClick={onNavigateProfile}
@@ -341,18 +354,18 @@ export default function CommentModal({
                                   />
                                 </div>
                                 <div className="flex items-center gap-3 mt-1">
-                                  <span className="text-[10px] text-gray-400">
-                                    {new Date(r.createdAt).toLocaleString()}
+                                  <span className="text-xs text-gray-500">
+                                    {new Date(r.createdAt).toLocaleDateString()}
                                   </span>
                                   <button
                                     type="button"
-                                    className={`text-[11px] flex items-center gap-1 ${
-                                      r.likedByMe ? 'text-pink-600' : 'text-gray-500 hover:text-pink-600'
+                                    className={`min-h-[32px] text-xs inline-flex items-center gap-1 ${
+                                      r.likedByMe ? 'text-rose font-semibold' : 'text-gray-500 hover:text-rose'
                                     }`}
                                     onClick={() => onLikeComment(r._id)}
                                   >
-                                    <Heart size={11} className={r.likedByMe ? 'fill-current' : ''} />
-                                    <span>{r.likesCount ?? 0}</span>
+                                    <Heart size={12} className={r.likedByMe ? 'fill-current' : ''} />
+                                    <span className="tabular-nums">{r.likesCount ?? 0}</span>
                                   </button>
                                 </div>
                               </div>
@@ -363,7 +376,11 @@ export default function CommentModal({
 
                       {currentUserId && (
                         <div className="flex items-center gap-2 pt-1">
+                          <label htmlFor={`reply-input-${c._id}`} className="sr-only">
+                            Write a reply to {c.user.username}
+                          </label>
                           <input
+                            id={`reply-input-${c._id}`}
                             type="text"
                             value={replyInputs[c._id] || ''}
                             onChange={(e) =>
@@ -401,27 +418,23 @@ export default function CommentModal({
                                 void submitReply(c._id);
                               }
                             }}
-                            placeholder="Write a reply…"
-                            className="flex-1 px-3 py-1.5 text-xs border border-gray-200 rounded-full focus:ring-2 focus:ring-purple-500 outline-none bg-white"
+                            placeholder="Write a reply..."
+                            className="flex-1 min-w-0 min-h-[44px] px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white text-gray-900"
                           />
-                          <button
-                            type="button"
-                            onClick={() => submitReply(c._id)}
-                            className="px-3 py-1.5 bg-purple-600 text-white rounded-full hover:bg-purple-700 text-xs font-semibold"
-                          >
+                          <Button type="button" variant="primary" size="sm" onClick={() => void submitReply(c._id)}>
                             Reply
-                          </button>
+                          </Button>
                         </div>
                       )}
 
                       {mentionOpen && mentionOpen.mode === 'reply' && mentionOpen.id === c._id && (
-                        <div className="mt-1 rounded-xl border bg-white shadow-md max-w-sm">
+                        <div className="mt-1 rounded-lg border border-gray-200 bg-white max-w-sm">
                           {mentionLoading ? (
-                            <div className="px-3 py-2 text-xs text-gray-600">Searching…</div>
+                            <div className="px-3 py-2 text-sm text-gray-500">Searching...</div>
                           ) : mentionResults.length === 0 ? (
-                            <div className="px-3 py-2 text-xs text-gray-600">No users found</div>
+                            <div className="px-3 py-2 text-sm text-gray-500">No users found</div>
                           ) : (
-                            <div className="max-h-40 overflow-y-auto">
+                            <div className="max-h-40 overflow-y-auto divide-y divide-gray-100">
                               {mentionResults.slice(0, 8).map((u, idx) => (
                                 <button
                                   key={u._id}
@@ -430,12 +443,12 @@ export default function CommentModal({
                                     ev.preventDefault();
                                     if (u.username) insertMention(mentionOpen, u.username);
                                   }}
-                                  className={`w-full text-left px-3 py-2 text-xs hover:bg-purple-50 ${
-                                    idx === mentionIndex ? 'bg-purple-50' : ''
+                                  className={`w-full min-h-[44px] text-left px-3 py-2 text-sm hover:bg-gray-50 ${
+                                    idx === mentionIndex ? 'bg-rose-tint' : ''
                                   }`}
                                 >
-                                  <div className="font-semibold">@{u.username}</div>
-                                  <div className="text-[11px] text-gray-500 truncate">
+                                  <div className="font-semibold text-gray-900">@{u.username}</div>
+                                  <div className="text-xs text-gray-500 truncate">
                                     {u.profile?.fullName || u.email}
                                   </div>
                                 </button>
@@ -452,9 +465,14 @@ export default function CommentModal({
           )}
         </div>
 
+        {/* Fixed bottom input bar */}
         {currentUserId && (
-          <div className="p-3 border-t bg-white flex items-center gap-2">
+          <div className="p-3 border-t border-gray-200 bg-white flex items-center gap-2 shrink-0">
+            <label htmlFor={commentFieldId} className="sr-only">
+              Write a comment
+            </label>
             <input
+              id={commentFieldId}
               type="text"
               value={commentInput}
               onChange={(e) =>
@@ -491,28 +509,28 @@ export default function CommentModal({
                   void submitComment();
                 }
               }}
-              placeholder="Write a comment... (supports @mentions & ||spoilers||)"
-              className="flex-1 min-w-0 px-4 py-2 text-sm border border-gray-200 rounded-full focus:ring-2 focus:ring-purple-500 outline-none"
+              placeholder="Add a comment..."
+              className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 text-base border border-gray-300 rounded-lg bg-white text-gray-900"
             />
-            <button
+            <Button
               type="button"
-              onClick={submitComment}
+              variant="primary"
+              onClick={() => void submitComment()}
               disabled={!commentInput.trim()}
-              className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-full text-sm font-semibold hover:shadow-md disabled:opacity-50 transition"
             >
-              Send
-            </button>
+              Post
+            </Button>
           </div>
         )}
 
         {mentionOpen && mentionOpen.mode === 'comment' && mentionOpen.id === post._id && (
-          <div className="absolute left-3 right-3 bottom-16 rounded-xl border bg-white shadow-lg">
+          <div className="absolute left-3 right-3 bottom-18 rounded-lg border border-gray-200 bg-white">
             {mentionLoading ? (
-              <div className="px-3 py-2 text-xs text-gray-600">Searching…</div>
+              <div className="px-3 py-2 text-sm text-gray-500">Searching...</div>
             ) : mentionResults.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-gray-600">No users found</div>
+              <div className="px-3 py-2 text-sm text-gray-500">No users found</div>
             ) : (
-              <div className="max-h-40 overflow-y-auto">
+              <div className="max-h-40 overflow-y-auto divide-y divide-gray-100">
                 {mentionResults.slice(0, 8).map((u, idx) => (
                   <button
                     key={u._id}
@@ -521,11 +539,11 @@ export default function CommentModal({
                       ev.preventDefault();
                       if (u.username) insertMention(mentionOpen, u.username);
                     }}
-                    className={`w-full text-left px-3 py-2 text-sm hover:bg-purple-50 ${
-                      idx === mentionIndex ? 'bg-purple-50' : ''
+                    className={`w-full min-h-[44px] text-left px-3 py-2 text-sm hover:bg-gray-50 ${
+                      idx === mentionIndex ? 'bg-rose-tint' : ''
                     }`}
                   >
-                    <div className="font-medium">@{u.username}</div>
+                    <div className="font-semibold text-gray-900">@{u.username}</div>
                     <div className="text-xs text-gray-500 truncate">
                       {u.profile?.fullName || u.email}
                     </div>
@@ -535,8 +553,7 @@ export default function CommentModal({
             )}
           </div>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 }
-
