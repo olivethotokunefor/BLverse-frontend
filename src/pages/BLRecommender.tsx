@@ -100,32 +100,43 @@ export default function BLRecommender() {
 
   return (
     <Layout>
-      <div className="max-w-4xl mx-auto h-[calc(100dvh-9rem)] md:h-[calc(100dvh-5rem)] flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <div className="max-w-4xl mx-auto w-full h-[calc(100dvh-10.5rem)] md:h-[calc(100dvh-5rem)] min-h-[460px] flex flex-col bg-white border border-gray-200 rounded-xl overflow-hidden">
         {/* Header */}
-        <header className="px-4 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
+        <header className="px-4 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-full bg-rose-tint text-rose flex items-center justify-center shrink-0">
               <Sparkles size={20} />
             </div>
-            <div>
-              <h1 className="text-base font-bold text-gray-900 leading-tight">
+            <div className="min-w-0">
+              <h1 className="text-base font-bold text-gray-900 leading-tight truncate">
                 Mood &amp; Trope Matcher
               </h1>
-              <p className="text-xs text-gray-600">
+              <p className="text-xs text-gray-600 truncate">
                 Instant BL recommendations from curated lists &amp; TMDB
               </p>
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs text-gray-700 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={excludeWatchlist}
-              onChange={(e) => setExcludeWatchlist(e.target.checked)}
-              className="w-4 h-4 accent-[#C2255C] rounded border-gray-300"
-            />
-            Hide Watchlist shows
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2 text-xs text-gray-700 cursor-pointer select-none min-h-[36px]">
+              <input
+                type="checkbox"
+                checked={excludeWatchlist}
+                onChange={(e) => setExcludeWatchlist(e.target.checked)}
+                className="w-4 h-4 accent-[#C2255C] rounded border-gray-300"
+              />
+              Hide Watchlist shows
+            </label>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/editors-picks')}
+            >
+              <Star size={14} />
+              Editor&apos;s Picks
+            </Button>
+          </div>
         </header>
 
         {/* Quick Mood Chips */}
@@ -193,27 +204,25 @@ export default function BLRecommender() {
             e.preventDefault();
             void runMatch(input);
           }}
-          className="p-3 border-t border-gray-200 bg-white flex items-center gap-2 shrink-0"
+          className="p-2.5 sm:p-3 border-t border-gray-200 bg-white flex items-center gap-2 shrink-0 w-full"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Try: thai enemies to lovers, cozy japanese, school..."
-            className="flex-1 min-h-[44px] px-3.5 py-2 text-base rounded-lg border border-gray-300 bg-white text-gray-900 placeholder:text-gray-400 focus:border-rose"
+            placeholder="Mood or trope (e.g. thai enemies, cozy)..."
+            className="flex-1 min-w-0 min-h-[44px] px-3 py-2 text-base rounded-lg border border-gray-300 bg-white text-gray-900 placeholder:text-gray-400 focus:border-rose"
           />
-          <Button type="button" variant="outline" size="sm" onClick={() => navigate('/editors-picks')}>
-            <Star size={15} />
-            All Picks
-          </Button>
           <Button
             type="submit"
             variant="primary"
             size="sm"
             disabled={loading || !input.trim()}
-            aria-label="Find matching dramas"
+            aria-label="Send mood search"
+            className="shrink-0"
           >
             <Send size={16} />
+            <span>Send</span>
           </Button>
         </form>
       </div>
